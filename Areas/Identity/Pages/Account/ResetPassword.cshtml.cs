@@ -92,6 +92,8 @@ public class ResetPasswordModel(
         var result = await _userManager.ResetPasswordAsync(user, token, Input.Password);
         if (result.Succeeded)
         {
+            // Sign out other sessions that still hold the old password.
+            await _userManager.UpdateSecurityStampAsync(user);
             return RedirectToPage("ResetPasswordConfirmation");
         }
 

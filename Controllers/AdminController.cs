@@ -58,31 +58,93 @@ public class AdminController(
         return View(model);
     }
 
+    // Serialize admin-account changes so two admins cannot race each other.
+    private static readonly SemaphoreSlim AdminChangeLock = new(1, 1);
+
+    private bool IsActiveAdmin(ApplicationUser user)
+        => !user.IsDeactivated && (user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow);
+
+    private async Task<int> CountActiveAdminsAsync()
+    {
+        var admins = await _userManager.GetUsersInRoleAsync("Admin");
+        return admins.Count(IsActiveAdmin);
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ChangeRole(string userId, string role)
     {
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
-
         if (!await _roleManager.RoleExistsAsync(role))
         {
             return BadRequest();
         }
 
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        if (currentRoles.Count > 0)
+        await AdminChangeLock.WaitAsync();
+        try
         {
-            await _userManager.RemoveFromRolesAsync(user, currentRoles);
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return NotFound();
+            }
+
+            var admin = await _userManager.GetUserAsync(User);
+            var currentRoles = await _userManager.GetRolesAsync(user);
+            var currentRole = currentRoles.FirstOrDefault() ?? string.Empty;
+            var roleChanged = !(currentRoles.Count == 1 && string.Equals(currentRoles[0], role, StringComparison.Ordinal));
+
+            // Block changing your own role.
+            if (roleChanged && admin is not null && admin.Id == user.Id)
+            {
+                await _auditService.Log(admin.Id, "ChangeRoleBlocked", null,
+                    $"Blocked attempt to change own role from {currentRole} to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot change your own role.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            // Block a change that would leave zero active admins.
+            var wasActiveAdmin = string.Equals(currentRole, "Admin", StringComparison.Ordinal) && IsActiveAdmin(user);
+            if (roleChanged && wasActiveAdmin && !string.Equals(role, "Admin", StringComparison.Ordinal)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                    $"Blocked demotion of the last active admin ({user.Email}) from Admin to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot remove the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            if (roleChanged)
+            {
+                if (currentRoles.Count > 0)
+                {
+                    await _userManager.RemoveFromRolesAsync(user, currentRoles);
+                }
+
+                await _userManager.AddToRoleAsync(user, role);
+                // Apply the new role immediately and invalidate stale cookies.
+                await _userManager.UpdateSecurityStampAsync(user);
+
+                await _auditService.Log(admin?.Id, "RoleChange", null,
+                    $"Role changed from {currentRole} to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+            }
+            else
+            {
+                TempData["Message"] = "Role unchanged.";
+            }
+
+            await transaction.CommitAsync();
         }
-
-        await _userManager.AddToRoleAsync(user, role);
-
-        var admin = await _userManager.GetUserAsync(User);
-        await _auditService.Log(admin?.Id, "RoleChange", null, $"Role changed to {role}.", user.Id, user.Email, User.Identity?.Name);
+        finally
+        {
+            AdminChangeLock.Release();
+        }
 
         return RedirectToAction(nameof(Users));
     }
@@ -96,50 +158,79 @@ public class AdminController(
             return RedirectToAction(nameof(Users));
         }
 
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
-
-        var currentAdmin = await _userManager.GetUserAsync(User);
-        if (currentAdmin is not null && currentAdmin.Id == user.Id)
-        {
-            TempData["Error"] = "You cannot suspend your own account.";
-            return RedirectToAction(nameof(Users));
-        }
-
-        if (await _userManager.IsInRoleAsync(user, "Admin"))
-        {
-            var admins = await _userManager.GetUsersInRoleAsync("Admin");
-            if (admins.Count <= 1)
-            {
-                TempData["Error"] = "Cannot suspend the last remaining admin.";
-                return RedirectToAction(nameof(Users));
-            }
-        }
-
         if (days <= 0)
         {
             TempData["Error"] = "Suspension days must be greater than zero.";
             return RedirectToAction(nameof(Users));
         }
 
-        var until = DateTimeOffset.UtcNow.AddDays(days);
-        await _userManager.SetLockoutEndDateAsync(user, until);
+        string? targetEmail = null;
+        DateTimeOffset until = default;
 
-        var adminUser = currentAdmin;
-        await _auditService.Log(adminUser?.Id, "Suspend", null, reason, user.Id, user.Email, User.Identity?.Name);
+        await AdminChangeLock.WaitAsync();
+        try
+        {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return NotFound();
+            }
+
+            var currentAdmin = await _userManager.GetUserAsync(User);
+
+            // Block suspending your own account.
+            if (currentAdmin is not null && currentAdmin.Id == user.Id)
+            {
+                await _auditService.Log(currentAdmin.Id, "SuspendBlocked", null,
+                    "Blocked attempt to suspend own account.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot suspend your own account.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            // Block suspending the last active admin.
+            if (await _userManager.IsInRoleAsync(user, "Admin") && IsActiveAdmin(user)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(currentAdmin?.Id, "SuspendBlocked", null,
+                    $"Blocked suspension of the last active admin ({user.Email}).",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot suspend the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            until = DateTimeOffset.UtcNow.AddDays(days);
+            await _userManager.SetLockoutEndDateAsync(user, until);
+            // Make existing sign-in cookies stop working immediately.
+            await _userManager.UpdateSecurityStampAsync(user);
+
+            await _auditService.Log(currentAdmin?.Id, "Suspend", null, reason, user.Id, user.Email, User.Identity?.Name);
+
+            await transaction.CommitAsync();
+            targetEmail = user.Email;
+        }
+        finally
+        {
+            AdminChangeLock.Release();
+        }
 
         var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
-        await _emailQueue.EnqueueAsync(new Services.EmailMessage(
-            "AccountSuspended",
-            user.Email!,
-            "Account suspended",
-            $"Your account has been suspended until {until:u}. Reason: {reason}. To appeal, contact {appealContact}."));
+        if (!string.IsNullOrWhiteSpace(targetEmail))
+        {
+            await _emailQueue.EnqueueAsync(new Services.EmailMessage(
+                "AccountSuspended",
+                targetEmail,
+                "Account suspended",
+                $"Your account has been suspended until {until:u}. Reason: {reason}. To appeal, contact {appealContact}."));
+        }
 
         return RedirectToAction(nameof(Users));
     }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Deactivate(string userId, string reason)
@@ -150,42 +241,69 @@ public class AdminController(
             return RedirectToAction(nameof(Users));
         }
 
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
+        string? targetEmail = null;
 
-        var currentAdmin = await _userManager.GetUserAsync(User);
-        if (currentAdmin is not null && currentAdmin.Id == user.Id)
+        await AdminChangeLock.WaitAsync();
+        try
         {
-            TempData["Error"] = "You cannot deactivate your own account.";
-            return RedirectToAction(nameof(Users));
-        }
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
-        if (await _userManager.IsInRoleAsync(user, "Admin"))
-        {
-            var admins = await _userManager.GetUsersInRoleAsync("Admin");
-            if (admins.Count <= 1)
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
             {
-                TempData["Error"] = "Cannot deactivate the last remaining admin.";
+                return NotFound();
+            }
+
+            var currentAdmin = await _userManager.GetUserAsync(User);
+
+            // Block deactivating your own account.
+            if (currentAdmin is not null && currentAdmin.Id == user.Id)
+            {
+                await _auditService.Log(currentAdmin.Id, "DeactivateBlocked", null,
+                    "Blocked attempt to deactivate own account.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot deactivate your own account.";
                 return RedirectToAction(nameof(Users));
             }
+
+            // Block deactivating the last active admin.
+            if (await _userManager.IsInRoleAsync(user, "Admin") && IsActiveAdmin(user)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(currentAdmin?.Id, "DeactivateBlocked", null,
+                    $"Blocked deactivation of the last active admin ({user.Email}).",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot deactivate the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            user.IsDeactivated = true;
+            await _userManager.UpdateAsync(user);
+            await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+            // Make existing sign-in cookies stop working immediately.
+            await _userManager.UpdateSecurityStampAsync(user);
+
+            await _auditService.Log(currentAdmin?.Id, "Deactivate", null, reason, user.Id, user.Email, User.Identity?.Name);
+
+            await transaction.CommitAsync();
+            targetEmail = user.Email;
+        }
+        finally
+        {
+            AdminChangeLock.Release();
         }
 
-        user.IsDeactivated = true;
-        await _userManager.UpdateAsync(user);
-        await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
-
-        var adminUser = currentAdmin;
-        await _auditService.Log(adminUser?.Id, "Deactivate", null, reason, user.Id, user.Email, User.Identity?.Name);
-
         var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
-        await _emailQueue.EnqueueAsync(new Services.EmailMessage(
-            "AccountDeactivated",
-            user.Email!,
-            "Account deactivated",
-            $"Your account has been deactivated. Reason: {reason}. To appeal, contact {appealContact}."));
+        if (!string.IsNullOrWhiteSpace(targetEmail))
+        {
+            await _emailQueue.EnqueueAsync(new Services.EmailMessage(
+                "AccountDeactivated",
+                targetEmail,
+                "Account deactivated",
+                $"Your account has been deactivated. Reason: {reason}. To appeal, contact {appealContact}."));
+        }
 
         return RedirectToAction(nameof(Users));
     }

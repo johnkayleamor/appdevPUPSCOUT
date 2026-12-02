@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
@@ -27,6 +30,13 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
 })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
+
+// Re-check the security stamp on every request, so role changes and password
+// resets take effect immediately and old cookies stop working.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
 
 var emailMode = builder.Configuration["Email:Mode"] ?? "Simulated";
 if (string.Equals(emailMode, "Smtp", StringComparison.OrdinalIgnoreCase))
@@ -68,6 +78,73 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LoginPath = "/Identity/Account/Login";
     options.LogoutPath = "/Identity/Account/Logout";
     options.AccessDeniedPath = "/Identity/Account/AccessDenied";
+
+    options.Events = new CookieAuthenticationEvents
+    {
+        OnValidatePrincipal = async context =>
+        {
+            var principal = context.Principal;
+            if (principal?.Identity?.IsAuthenticated != true)
+            {
+                return;
+            }
+
+            var userManager = context.HttpContext.RequestServices
+                .GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await userManager.GetUserAsync(principal);
+
+            // F05: check the account on every request.
+            var now = DateTimeOffset.UtcNow;
+            var isSuspended = user?.LockoutEnd is not null && user.LockoutEnd > now;
+            if (user is null || user.IsDeactivated || isSuspended)
+            {
+                var state = (user is null || user.IsDeactivated) ? "deactivated" : "suspended";
+                var until = state == "suspended" ? user!.LockoutEnd?.UtcDateTime.ToString("u") : null;
+                var url = "/Identity/Account/Suspended?state=" + state;
+                if (!string.IsNullOrEmpty(until))
+                {
+                    url += "&until=" + Uri.EscapeDataString(until);
+                }
+
+                // The middleware after UseAuthentication() reads this and redirects.
+                context.HttpContext.Items["PupscoutBlockedUrl"] = url;
+
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                return;
+            }
+
+            // Session invalidation for role changes and password resets.
+            var securityStamp = await userManager.GetSecurityStampAsync(user);
+            var cookieStamp = principal.FindFirst("AspNet.Identity.SecurityStamp")?.Value;
+            if (!string.Equals(securityStamp, cookieStamp, StringComparison.Ordinal))
+            {
+                // A role change should keep the user signed in and simply apply
+                // the new roles. A password reset should sign other sessions out.
+                var dbRoles = await userManager.GetRolesAsync(user);
+                var cookieRoles = principal.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+                var rolesChanged = !new HashSet<string>(dbRoles).SetEquals(cookieRoles);
+
+                if (rolesChanged)
+                {
+                    var signInManager = context.HttpContext.RequestServices
+                        .GetRequiredService<SignInManager<ApplicationUser>>();
+                    var newPrincipal = await signInManager.CreateUserPrincipalAsync(user);
+                    context.ReplacePrincipal(newPrincipal);
+                    context.ShouldRenew = true;
+                }
+                else
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                }
+                return;
+            }
+
+            // Normal periodic refresh (also picks up current roles).
+            await SecurityStampValidator.ValidatePrincipalAsync(context);
+        }
+    };
 });
 builder.Services.AddRateLimiter(options =>
 {
@@ -156,7 +233,8 @@ var allowedIdentityPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "/identity/account/resetpassword",
     "/identity/account/resetpasswordconfirmation",
     "/identity/account/accessdenied",
-    "/identity/account/lockout"
+    "/identity/account/lockout",
+    "/identity/account/suspended"
 };
 
 app.Use(async (context, next) =>
@@ -185,6 +263,20 @@ app.Use(async (context, next) =>
 app.UseRouting();
 
 app.UseAuthentication();
+
+// If the cookie validator just signed someone out because their account is
+// suspended or deactivated, send them to the message page.
+app.Use(async (context, next) =>
+{
+    if (context.Items.TryGetValue("PupscoutBlockedUrl", out var blockedUrl) && blockedUrl is string url)
+    {
+        context.Response.Redirect(url);
+        return;
+    }
+
+    await next();
+});
+
 app.UseAuthorization();
 app.UseRateLimiter();
 
