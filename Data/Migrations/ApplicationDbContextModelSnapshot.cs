@@ -418,6 +418,37 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.ToTable("OtpCodes");
                 });
 
+            modelBuilder.Entity("appdevPUPSCOUT.Models.ReportSubmissionToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TicketId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Token")
+                        .IsUnique();
+
+                    b.ToTable("ReportSubmissionTokens");
+                });
+
             modelBuilder.Entity("appdevPUPSCOUT.Models.Room", b =>
                 {
                     b.Property<int>("Id")
@@ -521,6 +552,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.HasIndex("RoomId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("TrackingNumber")
+                        .IsUnique();
 
                     b.ToTable("Tickets");
                 });

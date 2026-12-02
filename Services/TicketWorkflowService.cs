@@ -1,6 +1,8 @@
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace appdevPUPSCOUT.Services;
 
@@ -47,8 +49,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
         ticket.Priority = await _priorityService.CalculateAsync(ticket);
 
-        _dbContext.Tickets.Add(ticket);
-        await _dbContext.SaveChangesAsync();
+        await AddTicketWithUniqueTrackingNumberAsync(ticket);
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
@@ -230,7 +231,9 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
     public async Task<(bool Success, string? Error)> ConfirmAsync(int ticketId, string userId, bool isAdmin, string? reason)
     {
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+        var ticket = await _dbContext.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null) return (false, "Ticket not found.");
 
         if (!IsTransitionAllowed(ticket.Status, TicketStatus.Closed))
@@ -243,16 +246,35 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             return (false, "A reason is required.");
         }
 
-        ticket.Status = TicketStatus.Closed;
-        ticket.ClosureType = isAdmin ? TicketClosureType.ClosedByAdmin : TicketClosureType.Confirmed;
-        ticket.ClosedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+
+        // Only one request can move PendingVerification -> Closed.
+        var affected = await _dbContext.Tickets
+            .Where(t => t.Id == ticketId && t.Status == TicketStatus.PendingVerification)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.Status, TicketStatus.Closed)
+                .SetProperty(t => t.ClosureType, isAdmin ? TicketClosureType.ClosedByAdmin : TicketClosureType.Confirmed)
+                .SetProperty(t => t.ClosedAt, now));
+
+        if (affected == 0)
+        {
+            var currentStatus = await _dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.Id == ticketId)
+                .Select(t => (TicketStatus?)t.Status)
+                .FirstOrDefaultAsync();
+
+            return (false, currentStatus == TicketStatus.Closed
+                ? "This ticket was already closed."
+                : "This ticket is no longer pending verification.");
+        }
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
             TicketId = ticket.Id,
             Status = TicketStatus.Closed,
             ChangedByUserId = userId,
-            ChangedAt = DateTime.UtcNow
+            ChangedAt = now
         });
 
         if (!string.IsNullOrWhiteSpace(reason))
@@ -264,6 +286,8 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
                 Note = reason!.Trim()
             });
         }
+
+        await _dbContext.SaveChangesAsync();
 
         await _auditService.Log(userId, isAdmin ? "ConfirmByAdmin" : "ConfirmFix", ticket.Id,
             $"Ticket {ticket.TrackingNumber} confirmed and closed.",
@@ -284,24 +308,47 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             return (false, "A reason is required to reject the fix.");
         }
 
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+        var ticket = await _dbContext.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null) return (false, "Ticket not found.");
 
         if (!IsTransitionAllowed(ticket.Status, TicketStatus.InProgress))
         {
-            return (false, "Ticket is not pending verification.");
+            return (false, ticket.Status == TicketStatus.Closed
+                ? "This ticket was already closed."
+                : "Ticket is not pending verification.");
         }
 
-        ticket.Status = TicketStatus.InProgress;
-        ticket.VerificationStartedAt = null;
-        ticket.RejectReason = reason.Trim();
+        var now = DateTime.UtcNow;
+
+        // Only one request can move PendingVerification -> InProgress.
+        var affected = await _dbContext.Tickets
+            .Where(t => t.Id == ticketId && t.Status == TicketStatus.PendingVerification)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.Status, TicketStatus.InProgress)
+                .SetProperty(t => t.VerificationStartedAt, (DateTime?)null)
+                .SetProperty(t => t.RejectReason, reason.Trim()));
+
+        if (affected == 0)
+        {
+            var currentStatus = await _dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.Id == ticketId)
+                .Select(t => (TicketStatus?)t.Status)
+                .FirstOrDefaultAsync();
+
+            return (false, currentStatus == TicketStatus.Closed
+                ? "This ticket was already closed."
+                : "This ticket is no longer pending verification.");
+        }
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
             TicketId = ticket.Id,
             Status = TicketStatus.InProgress,
             ChangedByUserId = userId,
-            ChangedAt = DateTime.UtcNow
+            ChangedAt = now
         });
 
         _dbContext.TicketNotes.Add(new TicketNote
@@ -317,8 +364,10 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             AuthorId = userId,
             AuthorRole = isAdmin ? "Admin" : "Reporter",
             Content = $"Rejected fix: {reason.Trim()}",
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now
         });
+
+        await _dbContext.SaveChangesAsync();
 
         await _auditService.Log(userId, isAdmin ? "RejectByAdmin" : "RejectFix", ticket.Id,
             $"Ticket {ticket.TrackingNumber} rejected. Reason: {reason.Trim()}",
@@ -497,6 +546,37 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         return (true, null);
     }
 
+    private async Task AddTicketWithUniqueTrackingNumberAsync(Ticket ticket)
+    {
+        const int maxAttempts = 5;
+
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            _dbContext.Tickets.Add(ticket);
+
+            try
+            {
+                await _dbContext.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException ex) when (IsTrackingNumberCollision(ex))
+            {
+                // The unique index rejected this number. Try a new one.
+                _dbContext.Entry(ticket).State = EntityState.Detached;
+                ticket.TrackingNumber = _trackingNumberGenerator.Generate();
+            }
+        }
+
+        throw new InvalidOperationException("Could not create a ticket with a unique tracking number.");
+    }
+
+    private static bool IsTrackingNumberCollision(DbUpdateException ex)
+    {
+        return ex.InnerException is SqliteException sqlite
+            && sqlite.SqliteErrorCode == 19
+            && sqlite.Message.Contains("Tickets.TrackingNumber", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string NormalizeSource(string? source)
     {
         return string.Equals(source, "Map", StringComparison.OrdinalIgnoreCase) ? "Map" : "List";
@@ -504,20 +584,32 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
     public async Task AutoCloseAsync(int ticketId)
     {
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+        var ticket = await _dbContext.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null || !IsTransitionAllowed(ticket.Status, TicketStatus.Closed)) return;
 
-        ticket.Status = TicketStatus.Closed;
-        ticket.ClosureType = TicketClosureType.AutoClosed;
-        ticket.ClosedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+
+        // If a reporter confirmed or rejected first, this quietly does nothing.
+        var affected = await _dbContext.Tickets
+            .Where(t => t.Id == ticketId && t.Status == TicketStatus.PendingVerification)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.Status, TicketStatus.Closed)
+                .SetProperty(t => t.ClosureType, TicketClosureType.AutoClosed)
+                .SetProperty(t => t.ClosedAt, now));
+
+        if (affected == 0) return;
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
             TicketId = ticket.Id,
             Status = TicketStatus.Closed,
             ChangedByUserId = null,
-            ChangedAt = DateTime.UtcNow
+            ChangedAt = now
         });
+
+        await _dbContext.SaveChangesAsync();
 
         await _auditService.Log(null, "AutoClose", ticket.Id,
             $"Ticket {ticket.TrackingNumber} auto-closed after time limit.",

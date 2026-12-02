@@ -1,10 +1,8 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
 
@@ -65,6 +63,7 @@ builder.Services.AddScoped<appdevPUPSCOUT.Services.PriorityService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.LookupCacheService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.AuditService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.NotificationService>();
+builder.Services.AddSingleton<appdevPUPSCOUT.Services.ReportSubmissionLimiter>();
 builder.Services.AddSingleton<appdevPUPSCOUT.Services.IEmailQueue, appdevPUPSCOUT.Services.EmailQueue>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.EmailSenderBackgroundService>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.OtpCleanupService>();
@@ -146,30 +145,6 @@ builder.Services.ConfigureApplicationCookie(options =>
         }
     };
 });
-builder.Services.AddRateLimiter(options =>
-{
-    options.AddPolicy("ReportSubmission", context =>
-    {
-        var key = context.User.Identity?.IsAuthenticated == true
-            ? context.User.Identity?.Name ?? "authenticated"
-            : context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
-
-        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 3,
-            Window = TimeSpan.FromHours(1),
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-            QueueLimit = 0
-        });
-    });
-
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        await context.HttpContext.Response.WriteAsync("You can submit at most 3 reports per hour. Please try again later.", cancellationToken);
-    };
-});
-
 builder.Services.AddControllersWithViews();
 
 var allowedEmailDomains = builder.Configuration.GetSection("Registration:AllowedEmailDomains").Get<string[]>() ?? Array.Empty<string>();
@@ -278,7 +253,6 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
-app.UseRateLimiter();
 
 // Turn oversized uploads into a readable message instead of a connection drop.
 app.Use(async (context, next) =>

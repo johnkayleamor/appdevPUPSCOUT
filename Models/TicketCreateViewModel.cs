@@ -30,4 +30,7 @@ public class TicketCreateViewModel
     public IFormFile? Image { get; set; }
     public List<IFormFile>? Photos { get; set; }
     public string Source { get; set; } = "List";
+
+    // Hidden one-time token used to ignore duplicate submits.
+    public string FormToken { get; set; } = string.Empty;
 }

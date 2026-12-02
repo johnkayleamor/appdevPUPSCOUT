@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
@@ -17,7 +17,8 @@ public class TicketsController(
     Microsoft.AspNetCore.Identity.UI.Services.IEmailSender emailSender,
     Services.AuditService auditService,
     Services.NotificationService notificationService,
-    Services.LookupCacheService lookupCacheService) : Controller
+    Services.LookupCacheService lookupCacheService,
+    Services.ReportSubmissionLimiter submissionLimiter) : Controller
 {
     private readonly ApplicationDbContext _dbContext = dbContext;
     private readonly UserManager<ApplicationUser> _userManager = userManager;
@@ -27,6 +28,7 @@ public class TicketsController(
     private readonly Services.AuditService _auditService = auditService;
     private readonly Services.NotificationService _notificationService = notificationService;
     private readonly Services.LookupCacheService _lookupCacheService = lookupCacheService;
+    private readonly Services.ReportSubmissionLimiter _submissionLimiter = submissionLimiter;
 
     public IActionResult Create(int? buildingId, int? floorId, int? roomId, string? source)
     {
@@ -35,13 +37,19 @@ public class TicketsController(
             BuildingId = buildingId ?? 0,
             FloorId = floorId ?? 0,
             RoomId = roomId ?? 0,
-            Source = NormalizeSource(source)
+            Source = NormalizeSource(source),
+            FormToken = Guid.NewGuid().ToString("N")
         };
+        LoadCreateViewData();
+        return View(model);
+    }
+
+    private void LoadCreateViewData()
+    {
         ViewBag.Buildings = _lookupCacheService.GetBuildings();
         ViewBag.Floors = _lookupCacheService.GetFloors();
         ViewBag.Rooms = _lookupCacheService.GetRooms().Where(r => r.IsActive).OrderBy(r => r.Name).ToList();
         ViewBag.Equipment = _lookupCacheService.GetEquipment().Where(e => e.Room != null && e.Room!.IsActive).OrderBy(e => e.Name).ToList();
-        return View(model);
     }
 
     [HttpGet]
@@ -507,10 +515,15 @@ public class TicketsController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [EnableRateLimiting("ReportSubmission")]
     [RequestSizeLimit(30 * 1024 * 1024)]
     public async Task<IActionResult> Create(TicketCreateViewModel model)
     {
+        if (string.IsNullOrWhiteSpace(model.FormToken) || model.FormToken.Length > 64)
+        {
+            ModelState.AddModelError(string.Empty, "This form expired. Please submit again.");
+            model.FormToken = Guid.NewGuid().ToString("N");
+        }
+
         var uploadedPhotos = new List<IFormFile>();
         if (model.Image is not null) uploadedPhotos.Add(model.Image);
         if (model.Photos is not null) uploadedPhotos.AddRange(model.Photos);
@@ -545,10 +558,7 @@ public class TicketsController(
 
         if (!ModelState.IsValid)
         {
-            ViewBag.Buildings = _lookupCacheService.GetBuildings();
-            ViewBag.Floors = _lookupCacheService.GetFloors();
-            ViewBag.Rooms = _lookupCacheService.GetRooms().Where(r => r.IsActive).OrderBy(r => r.Name).ToList();
-            ViewBag.Equipment = _lookupCacheService.GetEquipment().Where(e => e.Room != null && e.Room!.IsActive).OrderBy(e => e.Name).ToList();
+            LoadCreateViewData();
             return View(model);
         }
 
@@ -556,6 +566,48 @@ public class TicketsController(
         if (user is null)
         {
             return Challenge();
+        }
+
+        // If this exact form already created a ticket, show that ticket instead.
+        var alreadySubmitted = await _dbContext.ReportSubmissionTokens
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == user.Id && s.Token == model.FormToken);
+        if (alreadySubmitted?.TicketId is int firstTicketId)
+        {
+            TempData["Message"] = "This report was already submitted.";
+            return RedirectToAction(nameof(Details), new { id = firstTicketId });
+        }
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+        // Insert the token first. Its unique index is the atomic duplicate gate.
+        var submission = new ReportSubmissionToken
+        {
+            UserId = user.Id,
+            Token = model.FormToken
+        };
+        _dbContext.ReportSubmissionTokens.Add(submission);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsDuplicateSubmissionToken(ex))
+        {
+            await transaction.RollbackAsync();
+            return await ShowExistingSubmissionAsync(user.Id, model.FormToken);
+        }
+
+        // Count only the request that actually owns the token.
+        if (!_submissionLimiter.TryAcquire(user.Id))
+        {
+            await transaction.RollbackAsync();
+            return new ContentResult
+            {
+                StatusCode = StatusCodes.Status429TooManyRequests,
+                Content = "You can submit at most 3 reports per hour. Please try again later.",
+                ContentType = "text/plain"
+            };
         }
 
         var ticket = await _ticketWorkflowService.CreateAsync(model, user);
@@ -585,8 +637,49 @@ public class TicketsController(
             await _dbContext.SaveChangesAsync();
         }
 
+        submission.TicketId = ticket.Id;
+        submission.CompletedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
         TempData["Message"] = $"Report submitted. Tracking: {ticket.TrackingNumber}";
         return RedirectToAction("Index", "Home");
+    }
+
+    private static bool IsDuplicateSubmissionToken(DbUpdateException ex)
+    {
+        return ex.InnerException is SqliteException sqlite
+            && (sqlite.SqliteErrorCode == 19 || sqlite.SqliteErrorCode == 5);
+    }
+
+    private async Task<IActionResult> ShowExistingSubmissionAsync(string userId, string token)
+    {
+        // A concurrent duplicate may still be finishing. Give it a moment.
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                _dbContext.ChangeTracker.Clear();
+                var existing = await _dbContext.ReportSubmissionTokens
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.UserId == userId && s.Token == token);
+
+                if (existing?.TicketId is int ticketId)
+                {
+                    TempData["Message"] = "This report was already submitted.";
+                    return RedirectToAction(nameof(Details), new { id = ticketId });
+                }
+            }
+            catch (SqliteException)
+            {
+                // The first request still has the database locked; retry shortly.
+            }
+
+            await Task.Delay(100);
+        }
+
+        TempData["Error"] = "This report is already being submitted. Please check My Reports.";
+        return RedirectToAction(nameof(MyReports));
     }
 
     [HttpGet]

@@ -6,9 +6,10 @@
 
 <h1>Submit Report</h1>
 
-<form asp-action="Create" method="post" enctype="multipart/form-data">
+<form asp-action="Create" method="post" enctype="multipart/form-data" id="createReportForm">
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <input type="hidden" asp-for="Source" />
+    <input type="hidden" asp-for="FormToken" />
 
     <div class="mb-3">
         <label asp-for="Category" class="form-label"></label>
@@ -85,11 +86,41 @@
         <span asp-validation-for="Photos" class="text-danger"></span>
     </div>
 
-    <button type="submit" class="btn btn-primary">Submit Report</button>
+    <button type="submit" class="btn btn-primary" id="submitReportButton">Submit Report</button>
 </form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const form = document.getElementById('createReportForm');
+            const button = document.getElementById('submitReportButton');
+            if (!form || !button) return;
+
+            form.addEventListener('submit', function (e) {
+                if (button.dataset.submitting === 'true') {
+                    e.preventDefault();
+                    return;
+                }
+
+                // Let jQuery validation finish first so client-side errors keep
+                // the button usable. Then check the browser's built-in rules.
+                const validator = window.jQuery && window.jQuery(form).data('validator');
+                if (validator && !window.jQuery(form).valid()) return;
+                if (!form.checkValidity()) return;
+
+                button.dataset.submitting = 'true';
+                button.disabled = true;
+                button.textContent = 'Submitting...';
+            });
+
+            window.addEventListener('pageshow', function () {
+                button.dataset.submitting = '';
+                button.disabled = false;
+                button.textContent = 'Submit Report';
+            });
+        })();
+    </script>
     <script>
         (function () {
             const input = document.querySelector('input[name="Photos"]');
