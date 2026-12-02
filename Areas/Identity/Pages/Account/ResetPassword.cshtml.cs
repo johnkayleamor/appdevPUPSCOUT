@@ -70,16 +70,20 @@ public class ResetPasswordModel(
             return Page();
         }
 
-        var user = await _userManager.FindByEmailAsync(Input.Email);
-        if (user is null)
-        {
-            ModelState.AddModelError(string.Empty, "Invalid request.");
-            return Page();
-        }
-
+        // Verify the shared one-time code first. Unknown emails have no code,
+        // so they fail here with the same generic message as a wrong code.
         var valid = await _otpService.VerifyAsync(Input.Email, OtpService.PasswordReset, Input.Code);
         if (!valid)
         {
+            ModelState.AddModelError(string.Empty, "Invalid or expired reset code.");
+            return Page();
+        }
+
+        var user = await _userManager.FindByEmailAsync(Input.Email);
+        if (user is null)
+        {
+            // Should never happen (a code is only issued for a real user), but
+            // keep the same generic message so we never reveal which emails exist.
             ModelState.AddModelError(string.Empty, "Invalid or expired reset code.");
             return Page();
         }

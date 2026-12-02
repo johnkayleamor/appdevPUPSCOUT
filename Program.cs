@@ -141,6 +141,47 @@ app.UseForwardedHeaders(forwardedOptions);
 
 app.UseHttpsRedirection();
 
+// Allowlist for Identity UI pages. Only the pages below stay reachable.
+// Everything else under /Identity/Account (Manage, ConfirmEmail, ExternalLogin,
+// LoginWith2fa, etc.) returns 404 for GET and POST. Static assets under
+// /Identity/lib, /Identity/css and /Identity/js are not matched here.
+var allowedIdentityPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "/identity/account/login",
+    "/identity/account/logout",
+    "/identity/account/register",
+    "/identity/account/registerconfirmation",
+    "/identity/account/forgotpassword",
+    "/identity/account/forgotpasswordconfirmation",
+    "/identity/account/resetpassword",
+    "/identity/account/resetpasswordconfirmation",
+    "/identity/account/accessdenied",
+    "/identity/account/lockout"
+};
+
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? string.Empty;
+
+    // Only screen page requests under /Identity/Account.
+    var isIdentityAccount = path.Equals("/Identity/Account", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/Identity/Account/", StringComparison.OrdinalIgnoreCase);
+
+    if (isIdentityAccount)
+    {
+        // Ignore a trailing slash and letter case, but keep extra path segments,
+        // so /Manage/Email/foo is still not in the allowlist.
+        var normalized = path.TrimEnd('/').ToLowerInvariant();
+        if (!allowedIdentityPaths.Contains(normalized))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+    }
+
+    await next();
+});
+
 app.UseRouting();
 
 app.UseAuthentication();

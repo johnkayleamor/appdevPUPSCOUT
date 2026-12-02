@@ -85,7 +85,7 @@
             <tr>
                 <td>@(((List<string>)ViewBag.SourceLabels)[i])</td>
                 <td>@(((List<int>)ViewBag.SourceCounts)[i])</td>
-                <td>@(((List<double>)ViewBag.SourcePercents)[i]).ToString("F1")%</td>
+                <td>@(((List<double>)ViewBag.SourcePercents)[i].ToString("F1"))%</td>
             </tr>
         }
     </tbody>
