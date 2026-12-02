@@ -401,42 +401,35 @@ public class AdminController(
     public async Task<IActionResult> AssignTicket(int id, string? assigneeId)
     {
         var admin = await _userManager.GetUserAsync(User);
-        var ticket = await _dbContext.Tickets.FindAsync(id);
-        if (ticket is null) return NotFound();
+        var result = await _ticketWorkflowService.AssignTicketAsync(
+            id, assigneeId, admin?.Id ?? string.Empty, User.Identity?.Name);
 
-        var previousAssigneeId = ticket.AssigneeId;
-        ticket.AssigneeId = string.IsNullOrWhiteSpace(assigneeId) ? null : assigneeId;
-        if (!string.IsNullOrWhiteSpace(assigneeId) && ticket.Status == TicketStatus.Pending)
+        if (!result.Success)
         {
-            var oldStatus = ticket.Status;
-            ticket.Status = TicketStatus.Assigned;
-            _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
-            {
-                TicketId = ticket.Id,
-                Status = TicketStatus.Assigned,
-                ChangedByUserId = admin?.Id,
-                ChangedAt = DateTime.UtcNow
-            });
+            TempData["Error"] = result.Error;
         }
-        await _dbContext.SaveChangesAsync();
+        else
+        {
+            TempData["Message"] = "Ticket assignment updated.";
+        }
 
-        var assignee = string.IsNullOrWhiteSpace(assigneeId) ? null : await _userManager.FindByIdAsync(assigneeId);
-        await _auditService.Log(admin?.Id, "Assign", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} reassigned from {previousAssigneeId ?? "unassigned"} to {assignee?.Email ?? "unassigned"}.",
-            ticket.ReporterId, null, User.Identity?.Name);
-
-        await _ticketWorkflowService.NotifyAssignmentAsync(ticket, assignee, previousAssigneeId, admin?.Id);
-
-        TempData["Message"] = "Ticket assignment updated.";
         return RedirectToAction(nameof(Tickets));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangePriority(int id, TicketPriority priority)
+    public async Task<IActionResult> ChangePriority(int id, string? priority)
     {
+        // Parse server-side and reject anything outside Low/Medium/High.
+        if (!Enum.TryParse<TicketPriority>(priority, true, out var parsed)
+            || !Services.PriorityService.IsManualPriorityAllowed(parsed))
+        {
+            TempData["Error"] = "Priority must be Low, Medium, or High.";
+            return RedirectToAction(nameof(Tickets));
+        }
+
         var admin = await _userManager.GetUserAsync(User);
-        var result = await _ticketWorkflowService.ChangePriorityAsync(id, priority, admin?.Id ?? string.Empty, User.IsInRole("Admin"), User.Identity?.Name);
+        var result = await _ticketWorkflowService.ChangePriorityAsync(id, parsed, admin?.Id ?? string.Empty, User.IsInRole("Admin"), User.Identity?.Name);
         if (!result.Success)
         {
             TempData["Error"] = result.Error;
@@ -450,23 +443,21 @@ public class AdminController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkInvalid(int id)
+    public async Task<IActionResult> MarkInvalid(int id, string? reason)
     {
         var admin = await _userManager.GetUserAsync(User);
-        var ticket = await _dbContext.Tickets.FindAsync(id);
-        if (ticket is null) return NotFound();
+        var result = await _ticketWorkflowService.MarkInvalidAsync(
+            id, admin?.Id ?? string.Empty, User.IsInRole("Admin"), reason, User.Identity?.Name);
 
-        ticket.Status = TicketStatus.InvalidSpam;
-        _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
+        if (!result.Success)
         {
-            TicketId = ticket.Id,
-            Status = TicketStatus.InvalidSpam,
-            ChangedByUserId = admin?.Id,
-            ChangedAt = DateTime.UtcNow
-        });
-        await _auditService.Log(admin?.Id, "MarkInvalid", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} marked invalid/spam.", ticket.ReporterId, null, User.Identity?.Name);
-        TempData["Message"] = "Ticket marked invalid/spam.";
+            TempData["Error"] = result.Error;
+        }
+        else
+        {
+            TempData["Message"] = "Ticket marked invalid/spam.";
+        }
+
         return RedirectToAction(nameof(Tickets));
     }
 

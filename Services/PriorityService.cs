@@ -11,6 +11,10 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
     private readonly IConfiguration _configuration = configuration;
     private readonly AuditService _auditService = auditService;
 
+    // Manual priority is limited to these values; Critical cannot be chosen.
+    public static bool IsManualPriorityAllowed(TicketPriority priority)
+        => priority is TicketPriority.Low or TicketPriority.Medium or TicketPriority.High;
+
     // Starting priority from category and equipment. Safety hazards start High.
     public Task<TicketPriority> CalculatePriorityAsync(Ticket ticket) => CalculateAsync(ticket);
 
@@ -86,8 +90,14 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
         await _dbContext.SaveChangesAsync();
     }
 
-    public async Task ChangeManualAsync(Ticket ticket, TicketPriority newPriority, string adminId, string? adminName)
+    public async Task<bool> ChangeManualAsync(Ticket ticket, TicketPriority newPriority, string adminId, string? adminName)
     {
+        // Reject anything outside Low/Medium/High (e.g. Critical).
+        if (!IsManualPriorityAllowed(newPriority))
+        {
+            return false;
+        }
+
         var oldPriority = ticket.Priority;
         ticket.Priority = newPriority;
         ticket.PriorityIsManual = true;
@@ -100,6 +110,8 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
                 $"Ticket {ticket.TrackingNumber} priority changed: {oldPriority} -> {newPriority} (manual by {adminName ?? adminId}).",
                 ticket.ReporterId, null, adminName);
         }
+
+        return true;
     }
 
     private async Task<TicketPriority> CalculateBaseAsync(Ticket ticket, Equipment? equipment)

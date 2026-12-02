@@ -25,17 +25,8 @@ public class RoutingService(UserManager<ApplicationUser> userManager, Applicatio
         var assignee = await GetAssigneeAsync(ticket.Category);
         if (assignee is null) return;
 
+        // Only set the assignee here. The workflow decides status changes.
         ticket.AssigneeId = assignee.Id;
-        ticket.Status = TicketStatus.Assigned;
-        await _dbContext.SaveChangesAsync();
-
-        _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
-        {
-            TicketId = ticket.Id,
-            Status = TicketStatus.Assigned,
-            ChangedByUserId = null,
-            ChangedAt = DateTime.UtcNow
-        });
         await _dbContext.SaveChangesAsync();
 
         await _auditService.Log(null, "AutoAssign", ticket.Id,

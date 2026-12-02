@@ -21,7 +21,7 @@
     <div class="col-md-3">
         <select name="priority" class="form-select">
             <option value="">All priorities</option>
-            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>())
+            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(p => p != appdevPUPSCOUT.Models.TicketPriority.Critical))
             {
                 <option value="@p" selected="@(priority == p.ToString() ? "selected" : null)">@p</option>
             }

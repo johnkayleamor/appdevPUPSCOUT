@@ -310,6 +310,10 @@ app.MapRazorPages()
 
 using (var scope = app.Services.CreateScope())
 {
+    // Apply migrations before Identity queries so a fresh database starts cleanly.
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    db.Database.Migrate();
+
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
@@ -366,9 +370,6 @@ using (var scope = app.Services.CreateScope())
             }
         }
     }
-
-    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.Migrate();
 
     // Promote an existing registered account to Admin in any environment,
     // but only when no active Admin exists and Bootstrap:AdminEmail is set.

@@ -12,6 +12,7 @@
     DateTime? from = ViewBag.From;
     DateTime? to = ViewBag.To;
     string? search = ViewBag.Search;
+    var adminUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 }
 
 <h1>All Tickets</h1>
@@ -38,7 +39,7 @@
     <div class="col-md-2">
         <select name="priority" class="form-select">
             <option value="">All priorities</option>
-            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>())
+            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(p => p != appdevPUPSCOUT.Models.TicketPriority.Critical))
             {
                 <option value="@p" selected="@(priority == p.ToString() ? "selected" : null)">@p</option>
             }
@@ -119,17 +120,28 @@
                     <form asp-action="ChangePriority" method="post" class="mb-1">
                         <input type="hidden" name="id" value="@t.Id" />
                         <select name="priority" class="form-select form-select-sm">
-                            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>())
+                            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(p => p != appdevPUPSCOUT.Models.TicketPriority.Critical))
                             {
                                 <option value="@p" selected="@(p == t.Priority ? "selected" : null)">@p</option>
                             }
                         </select>
                         <button class="btn btn-sm btn-secondary mt-1" type="submit">Priority</button>
                     </form>
-                    <form asp-action="MarkInvalid" method="post">
-                        <input type="hidden" name="id" value="@t.Id" />
-                        <button class="btn btn-sm btn-danger" type="submit">Invalid/Spam</button>
-                    </form>
+                    @{
+                        // Only offer invalid/spam when the service will allow it.
+                        var canMarkInvalid = t.Status != appdevPUPSCOUT.Models.TicketStatus.Closed
+                            && t.Status != appdevPUPSCOUT.Models.TicketStatus.InvalidSpam
+                            && t.ReporterId != adminUserId;
+                    }
+                    @if (canMarkInvalid)
+                    {
+                        <form asp-action="MarkInvalid" method="post">
+                            <input type="hidden" name="id" value="@t.Id" />
+                            <input type="text" name="reason" class="form-control form-control-sm mb-1"
+                                   placeholder="Reason (required)" required />
+                            <button class="btn btn-sm btn-danger" type="submit">Invalid/Spam</button>
+                        </form>
+                    }
                 </td>
             </tr>
         }
