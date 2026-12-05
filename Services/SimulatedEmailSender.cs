@@ -8,7 +8,9 @@ public class SimulatedEmailSender(ILogger<SimulatedEmailSender> logger) : IEmail
     {
         try
         {
-            logger.LogInformation("EMAIL to {Email}: {Subject}\n{Message}", email, subject, htmlMessage);
+            // Log only a masked address. The full message goes to emails.txt
+            // so developers can still read OTP codes there.
+            logger.LogInformation("Simulated email to {MaskedEmail}.", LogMasking.MaskEmail(email));
 
             var path = Path.Combine(Directory.GetCurrentDirectory(), "emails.txt");
             File.AppendAllText(path, $"To: {email}\nSubject: {subject}\n{htmlMessage}\n---\n");

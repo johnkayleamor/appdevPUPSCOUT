@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
@@ -16,8 +17,10 @@ public class AdminController(
     Services.AuditService auditService,
     Services.TicketWorkflowService ticketWorkflowService,
     Services.NotificationService notificationService,
+    Services.LookupCacheService lookupCacheService,
     IConfiguration configuration,
-    ILogger<AdminController> logger) : Controller
+    ILogger<AdminController> logger,
+    Services.IEmailQueue emailQueue) : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager = userManager;
     private readonly RoleManager<IdentityRole> _roleManager = roleManager;
@@ -26,8 +29,22 @@ public class AdminController(
     private readonly Services.AuditService _auditService = auditService;
     private readonly Services.TicketWorkflowService _ticketWorkflowService = ticketWorkflowService;
     private readonly Services.NotificationService _notificationService = notificationService;
+    private readonly Services.LookupCacheService _lookupCacheService = lookupCacheService;
     private readonly IConfiguration _configuration = configuration;
     private readonly ILogger<AdminController> _logger = logger;
+    private readonly Services.IEmailQueue _emailQueue = emailQueue;
+
+    public override void OnActionExecuted(ActionExecutedContext context)
+    {
+        base.OnActionExecuted(context);
+
+        // Every admin POST can change buildings, floors, rooms, or equipment.
+        // Invalidate in one place so future lookup actions cannot forget it.
+        if (HttpMethods.IsPost(context.HttpContext.Request.Method))
+        {
+            _lookupCacheService.Invalidate();
+        }
+    }
 
     public async Task<IActionResult> Users()
     {
@@ -44,7 +61,7 @@ public class AdminController(
                 Email = user.Email,
                 Roles = roles,
                 AllRoles = _roleManager.Roles.Select(r => r.Name!).OrderBy(n => n).ToList(),
-                SelectedRole = roles.FirstOrDefault() ?? string.Empty,
+                SelectedRole = Services.RoleAssignment.GetSingleRole(roles.ToList()),
                 IsDeactivated = user.IsDeactivated,
                 LockoutEnd = user.LockoutEnd,
                 InvalidReportCount = invalidCount
@@ -54,31 +71,109 @@ public class AdminController(
         return View(model);
     }
 
+    // Serialize admin-account changes so two admins cannot race each other.
+    private static readonly SemaphoreSlim AdminChangeLock = new(1, 1);
+
+    private bool IsActiveAdmin(ApplicationUser user)
+        => !user.IsDeactivated && !Services.SuspensionPolicy.IsSuspended(user, DateTimeOffset.UtcNow);
+
+    private async Task<int> CountActiveAdminsAsync()
+    {
+        var admins = await _userManager.GetUsersInRoleAsync("Admin");
+        var count = 0;
+
+        foreach (var user in admins)
+        {
+            var roles = await _userManager.GetRolesAsync(user);
+            var singleRole = Services.RoleAssignment.GetSingleRole(roles.ToList());
+            if (string.Equals(singleRole, "Admin", StringComparison.Ordinal) && IsActiveAdmin(user))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ChangeRole(string userId, string role)
     {
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
+        var admin = await _userManager.GetUserAsync(User);
 
-        if (!await _roleManager.RoleExistsAsync(role))
+        // Audit blocked role changes, but keep the response generic.
+        if (string.IsNullOrWhiteSpace(role) || !await _roleManager.RoleExistsAsync(role))
         {
+            await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                $"Blocked attempt to change role to invalid role '{role}'.",
+                userId, null, User.Identity?.Name);
             return BadRequest();
         }
 
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        if (currentRoles.Count > 0)
+        await AdminChangeLock.WaitAsync();
+        try
         {
-            await _userManager.RemoveFromRolesAsync(user, currentRoles);
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                    $"Blocked attempt to change role for missing user '{userId}'.",
+                    userId, "not found", User.Identity?.Name);
+                await transaction.CommitAsync();
+                return NotFound();
+            }
+
+            var currentRoles = await _userManager.GetRolesAsync(user);
+            var currentRole = Services.RoleAssignment.GetSingleRole(currentRoles.ToList());
+            var roleChanged = !(currentRoles.Count == 1 && string.Equals(currentRoles[0], role, StringComparison.Ordinal));
+
+            // Block changing your own role.
+            if (roleChanged && admin is not null && admin.Id == user.Id)
+            {
+                await _auditService.Log(admin.Id, "ChangeRoleBlocked", null,
+                    $"Blocked attempt to change own role from {currentRole} to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot change your own role.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            // Block a change that would leave zero active admins.
+            var wasActiveAdmin = string.Equals(currentRole, "Admin", StringComparison.Ordinal) && IsActiveAdmin(user);
+            if (roleChanged && wasActiveAdmin && !string.Equals(role, "Admin", StringComparison.Ordinal)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                    $"Blocked demotion of the last active admin ({user.Email}) from Admin to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot remove the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            if (roleChanged)
+            {
+                // Replace all old roles with this one role.
+                var oldRoles = await Services.RoleAssignment.SetSingleRoleAsync(_userManager, user, role);
+                var oldRoleText = oldRoles.Count == 0 ? "none" : string.Join(", ", oldRoles);
+
+                await _auditService.Log(admin?.Id, "RoleChange", null,
+                    $"Role changed from {oldRoleText} to {role}.",
+                    user.Id, user.Email, User.Identity?.Name);
+            }
+            else
+            {
+                TempData["Message"] = "Role unchanged.";
+            }
+
+            await transaction.CommitAsync();
         }
-
-        await _userManager.AddToRoleAsync(user, role);
-
-        var admin = await _userManager.GetUserAsync(User);
-        await _auditService.Log(admin?.Id, "RoleChange", null, $"Role changed to {role}.", user.Id, user.Email, User.Identity?.Name);
+        finally
+        {
+            AdminChangeLock.Release();
+        }
 
         return RedirectToAction(nameof(Users));
     }
@@ -92,54 +187,79 @@ public class AdminController(
             return RedirectToAction(nameof(Users));
         }
 
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
-
-        var currentAdmin = await _userManager.GetUserAsync(User);
-        if (currentAdmin is not null && currentAdmin.Id == user.Id)
-        {
-            TempData["Error"] = "You cannot suspend your own account.";
-            return RedirectToAction(nameof(Users));
-        }
-
-        if (await _userManager.IsInRoleAsync(user, "Admin"))
-        {
-            var admins = await _userManager.GetUsersInRoleAsync("Admin");
-            if (admins.Count <= 1)
-            {
-                TempData["Error"] = "Cannot suspend the last remaining admin.";
-                return RedirectToAction(nameof(Users));
-            }
-        }
-
         if (days <= 0)
         {
             TempData["Error"] = "Suspension days must be greater than zero.";
             return RedirectToAction(nameof(Users));
         }
 
-        var until = DateTimeOffset.UtcNow.AddDays(days);
-        await _userManager.SetLockoutEndDateAsync(user, until);
+        string? targetEmail = null;
+        DateTimeOffset until = default;
 
-        var adminUser = currentAdmin;
-        await _auditService.Log(adminUser?.Id, "Suspend", null, reason, user.Id, user.Email, User.Identity?.Name);
-
-        var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
+        await AdminChangeLock.WaitAsync();
         try
         {
-            await _emailSender.SendEmailAsync(user.Email!, "Account suspended",
-                $"Your account has been suspended until {until:u}. Reason: {reason}. To appeal, contact {appealContact}.");
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return NotFound();
+            }
+
+            var currentAdmin = await _userManager.GetUserAsync(User);
+
+            // Block suspending your own account.
+            if (currentAdmin is not null && currentAdmin.Id == user.Id)
+            {
+                await _auditService.Log(currentAdmin.Id, "SuspendBlocked", null,
+                    "Blocked attempt to suspend own account.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot suspend your own account.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            // Block suspending the last active admin.
+            if (await _userManager.IsInRoleAsync(user, "Admin") && IsActiveAdmin(user)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(currentAdmin?.Id, "SuspendBlocked", null,
+                    $"Blocked suspension of the last active admin ({user.Email}).",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot suspend the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            until = DateTimeOffset.UtcNow.AddDays(days);
+            await _userManager.SetLockoutEndDateAsync(user, until);
+            // Make existing sign-in cookies stop working immediately.
+            await _userManager.UpdateSecurityStampAsync(user);
+
+            await _auditService.Log(currentAdmin?.Id, "Suspend", null, reason, user.Id, user.Email, User.Identity?.Name);
+
+            await transaction.CommitAsync();
+            targetEmail = user.Email;
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Failed to send suspension email.");
+            AdminChangeLock.Release();
+        }
+
+        var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
+        if (!string.IsNullOrWhiteSpace(targetEmail))
+        {
+            await _emailQueue.EnqueueAsync(new Services.EmailMessage(
+                "AccountSuspended",
+                targetEmail,
+                "Account suspended",
+                $"Your account has been suspended until {until:u}. Reason: {reason}. To appeal, contact {appealContact}."));
         }
 
         return RedirectToAction(nameof(Users));
     }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Deactivate(string userId, string reason)
@@ -150,51 +270,74 @@ public class AdminController(
             return RedirectToAction(nameof(Users));
         }
 
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null)
-        {
-            return NotFound();
-        }
+        string? targetEmail = null;
 
-        var currentAdmin = await _userManager.GetUserAsync(User);
-        if (currentAdmin is not null && currentAdmin.Id == user.Id)
-        {
-            TempData["Error"] = "You cannot deactivate your own account.";
-            return RedirectToAction(nameof(Users));
-        }
-
-        if (await _userManager.IsInRoleAsync(user, "Admin"))
-        {
-            var admins = await _userManager.GetUsersInRoleAsync("Admin");
-            if (admins.Count <= 1)
-            {
-                TempData["Error"] = "Cannot deactivate the last remaining admin.";
-                return RedirectToAction(nameof(Users));
-            }
-        }
-
-        user.IsDeactivated = true;
-        await _userManager.UpdateAsync(user);
-        await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
-
-        var adminUser = currentAdmin;
-        await _auditService.Log(adminUser?.Id, "Deactivate", null, reason, user.Id, user.Email, User.Identity?.Name);
-
-        var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
+        await AdminChangeLock.WaitAsync();
         try
         {
-            await _emailSender.SendEmailAsync(user.Email!, "Account deactivated",
-                $"Your account has been deactivated. Reason: {reason}. To appeal, contact {appealContact}.");
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null)
+            {
+                return NotFound();
+            }
+
+            var currentAdmin = await _userManager.GetUserAsync(User);
+
+            // Block deactivating your own account.
+            if (currentAdmin is not null && currentAdmin.Id == user.Id)
+            {
+                await _auditService.Log(currentAdmin.Id, "DeactivateBlocked", null,
+                    "Blocked attempt to deactivate own account.",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "You cannot deactivate your own account.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            // Block deactivating the last active admin.
+            if (await _userManager.IsInRoleAsync(user, "Admin") && IsActiveAdmin(user)
+                && await CountActiveAdminsAsync() <= 1)
+            {
+                await _auditService.Log(currentAdmin?.Id, "DeactivateBlocked", null,
+                    $"Blocked deactivation of the last active admin ({user.Email}).",
+                    user.Id, user.Email, User.Identity?.Name);
+                await transaction.CommitAsync();
+                TempData["Error"] = "Cannot deactivate the last active admin.";
+                return RedirectToAction(nameof(Users));
+            }
+
+            user.IsDeactivated = true;
+            await _userManager.UpdateAsync(user);
+            await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+            // Make existing sign-in cookies stop working immediately.
+            await _userManager.UpdateSecurityStampAsync(user);
+
+            await _auditService.Log(currentAdmin?.Id, "Deactivate", null, reason, user.Id, user.Email, User.Identity?.Name);
+
+            await transaction.CommitAsync();
+            targetEmail = user.Email;
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Failed to send deactivation email.");
+            AdminChangeLock.Release();
+        }
+
+        var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
+        if (!string.IsNullOrWhiteSpace(targetEmail))
+        {
+            await _emailQueue.EnqueueAsync(new Services.EmailMessage(
+                "AccountDeactivated",
+                targetEmail,
+                "Account deactivated",
+                $"Your account has been deactivated. Reason: {reason}. To appeal, contact {appealContact}."));
         }
 
         return RedirectToAction(nameof(Users));
     }
 
-    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, DateTime? from, DateTime? to, string? search, int page = 1)
+    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, DateTime? from, DateTime? to, string? search, string? sort, int page = 1)
     {
         const int pageSize = 20;
 
@@ -243,10 +386,17 @@ public class AdminController(
                 (t.Room != null && t.Room.Name.Contains(search)));
         }
 
-        query = query
-            .OrderBy(t => t.AssigneeId != null)
-            .ThenByDescending(t => t.Priority)
-            .ThenByDescending(t => t.CreatedAt);
+        if (string.Equals(sort, "date", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.OrderByDescending(t => t.CreatedAt);
+        }
+        else
+        {
+            query = query
+                .OrderBy(t => t.AssigneeId != null)
+                .ThenByDescending(t => t.Priority)
+                .ThenByDescending(t => t.CreatedAt);
+        }
 
         var total = await query.CountAsync();
         var tickets = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
@@ -270,6 +420,7 @@ public class AdminController(
         ViewBag.From = from;
         ViewBag.To = to;
         ViewBag.Search = search;
+        ViewBag.Sort = sort;
 
         return View(tickets);
     }
@@ -279,71 +430,315 @@ public class AdminController(
     public async Task<IActionResult> AssignTicket(int id, string? assigneeId)
     {
         var admin = await _userManager.GetUserAsync(User);
-        var ticket = await _dbContext.Tickets.FindAsync(id);
-        if (ticket is null) return NotFound();
+        var result = await _ticketWorkflowService.AssignTicketAsync(
+            id, assigneeId, admin?.Id ?? string.Empty, User.Identity?.Name);
 
-        var previousAssigneeId = ticket.AssigneeId;
-        ticket.AssigneeId = string.IsNullOrWhiteSpace(assigneeId) ? null : assigneeId;
-        if (!string.IsNullOrWhiteSpace(assigneeId) && ticket.Status == TicketStatus.Pending)
+        if (!result.Success)
         {
-            var oldStatus = ticket.Status;
-            ticket.Status = TicketStatus.Assigned;
-            _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
-            {
-                TicketId = ticket.Id,
-                Status = TicketStatus.Assigned,
-                ChangedByUserId = admin?.Id,
-                ChangedAt = DateTime.UtcNow
-            });
+            TempData["Error"] = result.Error;
         }
-        await _dbContext.SaveChangesAsync();
-
-        var assignee = string.IsNullOrWhiteSpace(assigneeId) ? null : await _userManager.FindByIdAsync(assigneeId);
-        await _auditService.Log(admin?.Id, "Assign", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} reassigned from {previousAssigneeId ?? "unassigned"} to {assignee?.Email ?? "unassigned"}.",
-            ticket.ReporterId, null, User.Identity?.Name);
-
-        await _ticketWorkflowService.NotifyAssignmentAsync(ticket, assignee, previousAssigneeId, admin?.Id);
-
-        TempData["Message"] = "Ticket assignment updated.";
-        return RedirectToAction(nameof(Tickets));
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangePriority(int id, TicketPriority priority)
-    {
-        var ticket = await _dbContext.Tickets.FindAsync(id);
-        if (ticket is null) return NotFound();
-
-        ticket.Priority = priority;
-        var admin = await _userManager.GetUserAsync(User);
-        await _auditService.Log(admin?.Id, "ChangePriority", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} priority changed to {priority}.", ticket.ReporterId, null, User.Identity?.Name);
-        TempData["Message"] = "Priority updated.";
-        return RedirectToAction(nameof(Tickets));
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkInvalid(int id)
-    {
-        var admin = await _userManager.GetUserAsync(User);
-        var ticket = await _dbContext.Tickets.FindAsync(id);
-        if (ticket is null) return NotFound();
-
-        ticket.Status = TicketStatus.InvalidSpam;
-        _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
+        else
         {
-            TicketId = ticket.Id,
-            Status = TicketStatus.InvalidSpam,
-            ChangedByUserId = admin?.Id,
-            ChangedAt = DateTime.UtcNow
-        });
-        await _auditService.Log(admin?.Id, "MarkInvalid", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} marked invalid/spam.", ticket.ReporterId, null, User.Identity?.Name);
-        TempData["Message"] = "Ticket marked invalid/spam.";
+            TempData["Message"] = "Ticket assignment updated.";
+        }
+
         return RedirectToAction(nameof(Tickets));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePriority(int id, string? priority)
+    {
+        // Parse server-side and reject anything outside Low/Medium/High.
+        if (!Enum.TryParse<TicketPriority>(priority, true, out var parsed)
+            || !Services.PriorityService.IsManualPriorityAllowed(parsed))
+        {
+            TempData["Error"] = "Priority must be Low, Medium, or High.";
+            return RedirectToAction(nameof(Tickets));
+        }
+
+        var admin = await _userManager.GetUserAsync(User);
+        var result = await _ticketWorkflowService.ChangePriorityAsync(id, parsed, admin?.Id ?? string.Empty, User.IsInRole("Admin"), User.Identity?.Name);
+        if (!result.Success)
+        {
+            TempData["Error"] = result.Error;
+        }
+        else
+        {
+            TempData["Message"] = "Priority updated.";
+        }
+        return RedirectToAction(nameof(Tickets));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkInvalid(int id, string? reason)
+    {
+        var admin = await _userManager.GetUserAsync(User);
+        var result = await _ticketWorkflowService.MarkInvalidAsync(
+            id, admin?.Id ?? string.Empty, User.IsInRole("Admin"), reason, User.Identity?.Name);
+
+        if (!result.Success)
+        {
+            TempData["Error"] = result.Error;
+        }
+        else
+        {
+            TempData["Message"] = "Ticket marked invalid/spam.";
+        }
+
+        return RedirectToAction(nameof(Tickets));
+    }
+
+    public async Task<IActionResult> HeatMap(int? buildingId, int? floorId, string? period, DateTime? from, DateTime? to)
+    {
+        var buildings = _lookupCacheService.GetBuildings();
+        var floors = _lookupCacheService.GetFloors();
+
+        int selectedBuildingId = buildingId ?? (buildings.FirstOrDefault()?.Id ?? 0);
+        var buildingFloors = floors.Where(f => f.BuildingId == selectedBuildingId).OrderBy(f => f.Name).ToList();
+        int selectedFloorId = floorId ?? (buildingFloors.FirstOrDefault()?.Id ?? 0);
+        if (buildingFloors.Any() && !buildingFloors.Any(f => f.Id == selectedFloorId))
+        {
+            selectedFloorId = buildingFloors.First().Id;
+        }
+
+        var rooms = _lookupCacheService.GetRooms()
+            .Where(r => r.FloorId == selectedFloorId)
+            .OrderBy(r => r.Name)
+            .ToList();
+
+        var (start, end) = ResolvePeriod(period, from, to);
+
+        // One grouped query per floor.
+        var countRows = await _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.Room != null && t.Room.FloorId == selectedFloorId)
+            .Where(t => t.Status != TicketStatus.InvalidSpam)
+            .Where(t => t.CreatedAt >= start && t.CreatedAt <= end)
+            .GroupBy(t => t.RoomId)
+            .Select(g => new { RoomId = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var counts = rooms.ToDictionary(r => r.Id, r => 0);
+        foreach (var row in countRows)
+        {
+            if (counts.ContainsKey(row.RoomId))
+            {
+                counts[row.RoomId] = row.Count;
+            }
+        }
+
+        var roomData = rooms.Select(r => new
+        {
+            id = r.Id,
+            name = r.Name,
+            count = counts[r.Id],
+            historyUrl = Url.Action("RoomHistory", "Admin", new { id = r.Id })
+        }).ToList();
+
+        ViewBag.Buildings = buildings;
+        ViewBag.Floors = floors;
+        ViewBag.Rooms = rooms;
+        ViewBag.SelectedBuildingId = selectedBuildingId;
+        ViewBag.SelectedFloorId = selectedFloorId;
+        ViewBag.Period = period ?? "30";
+        ViewBag.From = start;
+        ViewBag.To = end;
+        ViewBag.Counts = counts;
+        ViewBag.RoomDataJson = System.Text.Json.JsonSerializer.Serialize(roomData);
+
+        return View();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> HeatMapCounts(int floorId, string? period, DateTime? from, DateTime? to)
+    {
+        var (start, end) = ResolvePeriod(period, from, to);
+
+        var counts = await _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.Room != null && t.Room.FloorId == floorId)
+            .Where(t => t.Status != TicketStatus.InvalidSpam)
+            .Where(t => t.CreatedAt >= start && t.CreatedAt <= end)
+            .GroupBy(t => t.RoomId)
+            .Select(g => new { roomId = g.Key, count = g.Count() })
+            .ToListAsync();
+
+        return Json(counts);
+    }
+
+    private static (DateTime Start, DateTime End) ResolvePeriod(string? period, DateTime? from, DateTime? to)
+    {
+        var now = DateTime.UtcNow;
+
+        if (string.Equals(period, "custom", StringComparison.OrdinalIgnoreCase) && from.HasValue && to.HasValue)
+        {
+            var start = from.Value.Date;
+            var end = to.Value.Date.AddDays(1).AddTicks(-1);
+            if (end < start)
+            {
+                end = start;
+            }
+            return (start, end);
+        }
+
+        if (string.Equals(period, "semester", StringComparison.OrdinalIgnoreCase))
+        {
+            int year = now.Year;
+            if (now.Month >= 8)
+            {
+                return (new DateTime(year, 8, 1), new DateTime(year, 12, 31, 23, 59, 59));
+            }
+            if (now.Month >= 6)
+            {
+                return (new DateTime(year, 6, 1), new DateTime(year, 7, 31, 23, 59, 59));
+            }
+            return (new DateTime(year, 1, 1), new DateTime(year, 5, 31, 23, 59, 59));
+        }
+
+        // Default: last 30 days.
+        return (now.AddDays(-30), now);
+    }
+
+    public async Task<IActionResult> Resolution(DateTime? from, DateTime? to)
+    {
+        var start = (from ?? DateTime.UtcNow.AddDays(-30)).Date;
+        var end = (to ?? DateTime.UtcNow).Date.AddDays(1).AddTicks(-1);
+
+        var baseQuery = _dbContext.Tickets.AsNoTracking()
+            .Where(t => t.CreatedAt >= start && t.CreatedAt <= end && t.Status != TicketStatus.InvalidSpam);
+
+        // Overall averages.
+        var completionCount = await baseQuery.CountAsync(t => t.VerificationStartedAt != null);
+        double? completionAvg = null;
+        if (completionCount > 0)
+        {
+            completionAvg = await _dbContext.Database.SqlQueryRaw<double?>(
+                "SELECT AVG((julianday(VerificationStartedAt) - julianday(CreatedAt)) * 24.0) AS Value FROM Tickets WHERE CreatedAt >= @s AND CreatedAt <= @e AND Status <> @invalid AND VerificationStartedAt IS NOT NULL",
+                new Microsoft.Data.Sqlite.SqliteParameter("@s", start),
+                new Microsoft.Data.Sqlite.SqliteParameter("@e", end),
+                new Microsoft.Data.Sqlite.SqliteParameter("@invalid", (int)TicketStatus.InvalidSpam))
+                .FirstOrDefaultAsync();
+        }
+
+        var closedCount = await baseQuery.CountAsync(t => t.ClosedAt != null);
+        double? closedAvg = null;
+        if (closedCount > 0)
+        {
+            closedAvg = await _dbContext.Database.SqlQueryRaw<double?>(
+                "SELECT AVG((julianday(ClosedAt) - julianday(CreatedAt)) * 24.0) AS Value FROM Tickets WHERE CreatedAt >= @s AND CreatedAt <= @e AND Status <> @invalid AND ClosedAt IS NOT NULL",
+                new Microsoft.Data.Sqlite.SqliteParameter("@s", start),
+                new Microsoft.Data.Sqlite.SqliteParameter("@e", end),
+                new Microsoft.Data.Sqlite.SqliteParameter("@invalid", (int)TicketStatus.InvalidSpam))
+                .FirstOrDefaultAsync();
+        }
+
+        // Per category.
+        var categoryRows = new List<object>();
+        var categoryLabels = new List<string>();
+        var categoryCompletionAvgs = new List<double?>();
+        foreach (var category in Enum.GetValues<TicketCategory>())
+        {
+            var catQuery = baseQuery.Where(t => t.Category == category);
+            var catCompletionCount = await catQuery.CountAsync(t => t.VerificationStartedAt != null);
+            double? catCompletionAvg = null;
+            if (catCompletionCount > 0)
+            {
+                catCompletionAvg = await _dbContext.Database.SqlQueryRaw<double?>(
+                    "SELECT AVG((julianday(VerificationStartedAt) - julianday(CreatedAt)) * 24.0) AS Value FROM Tickets WHERE CreatedAt >= @s AND CreatedAt <= @e AND Status <> @invalid AND Category = @cat AND VerificationStartedAt IS NOT NULL",
+                    new Microsoft.Data.Sqlite.SqliteParameter("@s", start),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@e", end),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@invalid", (int)TicketStatus.InvalidSpam),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@cat", (int)category))
+                    .FirstOrDefaultAsync();
+            }
+            var catClosedCount = await catQuery.CountAsync(t => t.ClosedAt != null);
+            double? catClosedAvg = null;
+            if (catClosedCount > 0)
+            {
+                catClosedAvg = await _dbContext.Database.SqlQueryRaw<double?>(
+                    "SELECT AVG((julianday(ClosedAt) - julianday(CreatedAt)) * 24.0) AS Value FROM Tickets WHERE CreatedAt >= @s AND CreatedAt <= @e AND Status <> @invalid AND Category = @cat AND ClosedAt IS NOT NULL",
+                    new Microsoft.Data.Sqlite.SqliteParameter("@s", start),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@e", end),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@invalid", (int)TicketStatus.InvalidSpam),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@cat", (int)category))
+                    .FirstOrDefaultAsync();
+            }
+            var catTotal = await catQuery.CountAsync();
+            categoryRows.Add(new
+            {
+                Category = category.ToString(),
+                Total = catTotal,
+                CompletionCount = catCompletionCount,
+                CompletionAvg = catCompletionAvg,
+                ClosedCount = catClosedCount,
+                ClosedAvg = catClosedAvg
+            });
+            categoryLabels.Add(category.ToString());
+            categoryCompletionAvgs.Add(catCompletionAvg ?? 0);
+        }
+
+        // Staff workload: include IT and maintenance staff with zero tickets.
+        var staff = new List<ApplicationUser>();
+        foreach (var role in new[] { "ITPersonnel", "MaintenancePersonnel" })
+        {
+            staff.AddRange(await _userManager.GetUsersInRoleAsync(role));
+        }
+        staff = staff.DistinctBy(u => u.Id).OrderBy(u => u.Email).ToList();
+
+        var openCounts = await baseQuery
+            .Where(t => t.Status != TicketStatus.Closed)
+            .GroupBy(t => t.AssigneeId)
+            .Select(g => new { AssigneeId = g.Key, Count = g.Count() })
+            .ToListAsync();
+        var closedCounts = await _dbContext.Tickets.AsNoTracking()
+            .Where(t => t.CreatedAt >= start && t.CreatedAt <= end && t.Status == TicketStatus.Closed)
+            .GroupBy(t => t.AssigneeId)
+            .Select(g => new { AssigneeId = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var staffRoles = new Dictionary<string, string?>();
+        foreach (var s in staff)
+        {
+            var roles = await _userManager.GetRolesAsync(s);
+            staffRoles[s.Id] = roles.FirstOrDefault();
+        }
+
+        var workloadRows = staff.Select(s => new
+        {
+            Email = s.Email,
+            Role = staffRoles[s.Id],
+            Open = openCounts.FirstOrDefault(x => x.AssigneeId == s.Id)?.Count ?? 0,
+            Closed = closedCounts.FirstOrDefault(x => x.AssigneeId == s.Id)?.Count ?? 0
+        }).ToList();
+
+        // Source comparison.
+        var sourceRows = await baseQuery
+            .GroupBy(t => t.Source)
+            .Select(g => new { Source = g.Key, Count = g.Count() })
+            .ToListAsync();
+        var totalSource = sourceRows.Sum(x => x.Count);
+        var sourceLabels = sourceRows.Select(x => x.Source).ToList();
+        var sourceCounts = sourceRows.Select(x => x.Count).ToList();
+        var sourcePercents = sourceRows.Select(x => totalSource > 0 ? (double)x.Count / totalSource * 100.0 : 0.0).ToList();
+
+        ViewBag.From = start;
+        ViewBag.To = end;
+        ViewBag.CompletionCount = completionCount;
+        ViewBag.CompletionAvg = completionAvg;
+        ViewBag.ClosedCount = closedCount;
+        ViewBag.ClosedAvg = closedAvg;
+        ViewBag.CategoryRows = categoryRows;
+        ViewBag.CategoryLabels = categoryLabels;
+        ViewBag.CategoryCompletionAvgs = categoryCompletionAvgs;
+        ViewBag.WorkloadRows = workloadRows;
+        ViewBag.SourceLabels = sourceLabels;
+        ViewBag.SourceCounts = sourceCounts;
+        ViewBag.SourcePercents = sourcePercents;
+        ViewBag.TotalSource = totalSource;
+
+        return View();
     }
 
     public async Task<IActionResult> Dashboard(DateTime? startDate, DateTime? endDate, DateTime? from, DateTime? to, DateTime? startParam, DateTime? endParam)
@@ -544,10 +939,10 @@ public class AdminController(
 
     public IActionResult Locations()
     {
-        ViewBag.Buildings = _dbContext.Buildings.OrderBy(b => b.Name).ToList();
-        ViewBag.Floors = _dbContext.Floors.Include(f => f.Building).OrderBy(f => f.Name).ToList();
-        ViewBag.Rooms = _dbContext.Rooms.Include(r => r.Floor).ThenInclude(f => f!.Building).OrderBy(r => r.Name).ToList();
-        ViewBag.Equipment = _dbContext.Equipment.Include(e => e.Room).OrderBy(e => e.Name).ToList();
+        ViewBag.Buildings = _lookupCacheService.GetBuildings();
+        ViewBag.Floors = _lookupCacheService.GetFloors();
+        ViewBag.Rooms = _lookupCacheService.GetRooms();
+        ViewBag.Equipment = _lookupCacheService.GetEquipment();
         return View();
     }
 
@@ -669,6 +1064,7 @@ public class AdminController(
             {
                 room.IsActive = false;
                 await _dbContext.SaveChangesAsync();
+
                 TempData["Message"] = "Room has existing tickets and was marked inactive.";
             }
             else
@@ -683,11 +1079,11 @@ public class AdminController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateEquipment(string name, int roomId)
+    public async Task<IActionResult> CreateEquipment(string name, int roomId, bool isSafetyHazard)
     {
         if (!string.IsNullOrWhiteSpace(name) && roomId > 0)
         {
-            _dbContext.Equipment.Add(new Equipment { Name = name.Trim(), RoomId = roomId });
+            _dbContext.Equipment.Add(new Equipment { Name = name.Trim(), RoomId = roomId, IsSafetyHazard = isSafetyHazard });
             await _dbContext.SaveChangesAsync();
         }
         return RedirectToAction(nameof(Locations));
@@ -695,13 +1091,14 @@ public class AdminController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> EditEquipment(int id, string name, int roomId)
+    public async Task<IActionResult> EditEquipment(int id, string name, int roomId, bool isSafetyHazard)
     {
         var eq = await _dbContext.Equipment.FindAsync(id);
         if (eq is not null && !string.IsNullOrWhiteSpace(name) && roomId > 0)
         {
             eq.Name = name.Trim();
             eq.RoomId = roomId;
+            eq.IsSafetyHazard = isSafetyHazard;
             await _dbContext.SaveChangesAsync();
         }
         return RedirectToAction(nameof(Locations));
@@ -745,15 +1142,11 @@ public class AdminController(
         await _auditService.Log(adminUser?.Id, "Reactivate", null, reason, user.Id, user.Email, User.Identity?.Name);
 
         var appealContact = _configuration["Support:AppealContact"] ?? "admin@pup.edu.ph";
-        try
-        {
-            await _emailSender.SendEmailAsync(user.Email!, "Account reactivated",
-                $"Your account has been reactivated. Reason: {reason}. To appeal, contact {appealContact}.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to send reactivation email.");
-        }
+        await _emailQueue.EnqueueAsync(new Services.EmailMessage(
+            "AccountReactivated",
+            user.Email!,
+            "Account reactivated",
+            $"Your account has been reactivated. Reason: {reason}. To appeal, contact {appealContact}."));
 
         // In-app notification since the user can log in again.
         try
@@ -766,6 +1159,37 @@ public class AdminController(
             _logger.LogError(ex, "Failed to create reactivation notification.");
         }
 
+        return RedirectToAction(nameof(Users));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ClearOtpLimits(string email, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            TempData["Error"] = "A reason is required.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        email = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            TempData["Error"] = "Email is required.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        var deleted = await _dbContext.OtpCodes
+            .Where(o => o.Email == email)
+            .ExecuteDeleteAsync();
+
+        var admin = await _userManager.GetUserAsync(User);
+        await _auditService.Log(admin?.Id, "ClearOtpLimits", null,
+            $"Cleared OTP limits for {email}. Removed {deleted} code(s). Reason: {reason}.",
+            null, email, User.Identity?.Name);
+
+        TempData["Message"] = $"OTP limits cleared for {email}.";
         return RedirectToAction(nameof(Users));
     }
 

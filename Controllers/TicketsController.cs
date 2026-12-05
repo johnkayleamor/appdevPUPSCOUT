@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
@@ -16,7 +16,9 @@ public class TicketsController(
     Services.TicketWorkflowService ticketWorkflowService,
     Microsoft.AspNetCore.Identity.UI.Services.IEmailSender emailSender,
     Services.AuditService auditService,
-    Services.NotificationService notificationService) : Controller
+    Services.NotificationService notificationService,
+    Services.LookupCacheService lookupCacheService,
+    Services.ReportSubmissionLimiter submissionLimiter) : Controller
 {
     private readonly ApplicationDbContext _dbContext = dbContext;
     private readonly UserManager<ApplicationUser> _userManager = userManager;
@@ -25,20 +27,29 @@ public class TicketsController(
     private readonly Microsoft.AspNetCore.Identity.UI.Services.IEmailSender _emailSender = emailSender;
     private readonly Services.AuditService _auditService = auditService;
     private readonly Services.NotificationService _notificationService = notificationService;
+    private readonly Services.LookupCacheService _lookupCacheService = lookupCacheService;
+    private readonly Services.ReportSubmissionLimiter _submissionLimiter = submissionLimiter;
 
-    public IActionResult Create(int? buildingId, int? floorId, int? roomId)
+    public IActionResult Create(int? buildingId, int? floorId, int? roomId, string? source)
     {
         var model = new TicketCreateViewModel
         {
             BuildingId = buildingId ?? 0,
             FloorId = floorId ?? 0,
-            RoomId = roomId ?? 0
+            RoomId = roomId ?? 0,
+            Source = NormalizeSource(source),
+            FormToken = Guid.NewGuid().ToString("N")
         };
-        ViewBag.Buildings = _dbContext.Buildings.OrderBy(b => b.Name).ToList();
-        ViewBag.Floors = _dbContext.Floors.Include(f => f.Building).OrderBy(f => f.Name).ToList();
-        ViewBag.Rooms = _dbContext.Rooms.Include(r => r.Floor).ThenInclude(f => f!.Building).Where(r => r.IsActive).OrderBy(r => r.Name).ToList();
-        ViewBag.Equipment = _dbContext.Equipment.Include(e => e.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building).Where(e => e.Room != null && e.Room!.IsActive).OrderBy(e => e.Name).ToList();
+        LoadCreateViewData();
         return View(model);
+    }
+
+    private void LoadCreateViewData()
+    {
+        ViewBag.Buildings = _lookupCacheService.GetBuildings();
+        ViewBag.Floors = _lookupCacheService.GetFloors();
+        ViewBag.Rooms = _lookupCacheService.GetRooms().Where(r => r.IsActive).OrderBy(r => r.Name).ToList();
+        ViewBag.Equipment = _lookupCacheService.GetEquipment().Where(e => e.Room != null && e.Room!.IsActive).OrderBy(e => e.Name).ToList();
     }
 
     [HttpGet]
@@ -76,16 +87,57 @@ public class TicketsController(
     public IActionResult GetRoomsByFloor(int floorId) => GetRooms(floorId);
 
     [HttpGet]
-    public IActionResult GetOpenTickets(int roomId, int equipmentId)
+    public async Task<IActionResult> GetOpenTickets(int roomId, int equipmentId)
     {
+        if (roomId <= 0 || equipmentId <= 0) return BadRequest();
+
+        var validLocation = await _dbContext.Equipment
+            .AsNoTracking()
+            .AnyAsync(e => e.Id == equipmentId
+                && e.RoomId == roomId
+                && e.Room != null
+                && e.Room.IsActive
+                && e.Room.Floor != null
+                && e.Room.Floor.Building != null);
+        if (!validLocation) return BadRequest();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
+
+        var isAdmin = User.IsInRole("Admin");
         var openStatuses = new[] { TicketStatus.Pending, TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.PendingVerification };
-        var tickets = _dbContext.Tickets
+
+        // Keep the warning available to every signed-in user, but only load the
+        // fields needed for the warning. Full ticket data stays on Details.
+        var tickets = await _dbContext.Tickets
             .AsNoTracking()
             .Where(t => t.RoomId == roomId && t.EquipmentId == equipmentId && openStatuses.Contains(t.Status))
             .OrderByDescending(t => t.CreatedAt)
-            .Select(t => new { id = t.Id, trackingNumber = t.TrackingNumber, status = t.Status.ToString() })
-            .ToList();
-        return Json(tickets);
+            .Select(t => new
+            {
+                t.Id,
+                t.TrackingNumber,
+                t.Status,
+                t.CreatedAt,
+                t.ReporterId,
+                t.AssigneeId
+            })
+            .ToListAsync();
+
+        var result = tickets.Select(t =>
+        {
+            var canView = isAdmin || t.ReporterId == user.Id || t.AssigneeId == user.Id;
+            return new
+            {
+                trackingNumber = t.TrackingNumber,
+                status = t.Status.ToString(),
+                createdAt = t.CreatedAt,
+                canView,
+                url = canView ? Url.Action(nameof(Details), new { id = t.Id }) : null
+            };
+        }).ToList();
+
+        return Json(result);
     }
 
     [HttpGet]
@@ -104,7 +156,29 @@ public class TicketsController(
 
     public async Task<IActionResult> Map(int? buildingId, int? floorId)
     {
-        var buildings = _dbContext.Buildings.OrderBy(b => b.Name).ToList();
+        if (buildingId is int requestedBuildingId)
+        {
+            if (requestedBuildingId <= 0 || !await _dbContext.Buildings.AnyAsync(b => b.Id == requestedBuildingId))
+            {
+                return BadRequest();
+            }
+        }
+
+        if (floorId is int requestedFloorId)
+        {
+            if (requestedFloorId <= 0) return BadRequest();
+
+            var floorBuildingId = await _dbContext.Floors
+                .Where(f => f.Id == requestedFloorId)
+                .Select(f => (int?)f.BuildingId)
+                .FirstOrDefaultAsync();
+            if (floorBuildingId is null) return BadRequest();
+            if (buildingId is int parentBuildingId && parentBuildingId != floorBuildingId) return BadRequest();
+
+            buildingId = floorBuildingId;
+        }
+
+        var buildings = _lookupCacheService.GetBuildings();
         if (!buildings.Any())
         {
             ViewBag.Buildings = buildings;
@@ -120,11 +194,11 @@ public class TicketsController(
         }
 
         var selectedBuildingId = buildingId ?? buildings.First().Id;
-        var floors = _dbContext.Floors.Where(f => f.BuildingId == selectedBuildingId).OrderBy(f => f.Name).ToList();
+        var floors = _lookupCacheService.GetFloors().Where(f => f.BuildingId == selectedBuildingId).OrderBy(f => f.Name).ToList();
         if (!floors.Any())
         {
             ViewBag.Buildings = buildings;
-            ViewBag.Floors = _dbContext.Floors.Include(f => f.Building).OrderBy(f => f.Name).ToList();
+            ViewBag.Floors = _lookupCacheService.GetFloors();
             ViewBag.SelectedBuildingId = selectedBuildingId;
             ViewBag.SelectedFloorId = 0;
             ViewBag.Rooms = new List<Room>();
@@ -141,29 +215,46 @@ public class TicketsController(
             selectedFloorId = floors.First().Id;
         }
 
-        var rooms = _dbContext.Rooms
-            .Where(r => r.FloorId == selectedFloorId)
+        var rooms = _lookupCacheService.GetRooms()
+            .Where(r => r.FloorId == selectedFloorId && r.IsActive)
             .OrderBy(r => r.Name)
             .ToList();
 
-        var openStatuses = new[] { TicketStatus.Pending, TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.PendingVerification };
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
 
-        var openTickets = await _dbContext.Tickets
+        // Staff and admins can open any ticket; everyone else only their own.
+        var isStaff = User.IsInRole("Admin")
+            || User.IsInRole("ITPersonnel")
+            || User.IsInRole("MaintenancePersonnel");
+
+        // One grouped query per floor for the room counts and status flags.
+        var roomStats = await _dbContext.Tickets
             .AsNoTracking()
-            .Include(t => t.Room)
-            .Include(t => t.Equipment)
-            .Where(t => t.Room != null && t.Room.FloorId == selectedFloorId && openStatuses.Contains(t.Status))
+            .Where(t => t.Room != null && t.Room.FloorId == selectedFloorId)
+            .Where(t => t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam)
+            .GroupBy(t => t.RoomId)
+            .Select(g => new
+            {
+                RoomId = g.Key,
+                OpenTicketCount = g.Count(),
+                HasHighPriority = g.Any(t => t.Priority == TicketPriority.High || t.Priority == TicketPriority.Critical),
+                HasInProgress = g.Any(t => t.Status == TicketStatus.InProgress),
+                LatestTicketId = g.Max(t => t.Id),
+                MyTicketId = g.Max(t => t.ReporterId == user.Id || t.AssigneeId == user.Id ? (int?)t.Id : null)
+            })
             .ToListAsync();
+
+        var statsByRoom = roomStats.ToDictionary(s => s.RoomId);
 
         var statusByRoom = new Dictionary<int, string>();
         foreach (var room in rooms)
         {
-            var roomTickets = openTickets.Where(t => t.RoomId == room.Id).ToList();
-            if (!roomTickets.Any())
+            if (!statsByRoom.TryGetValue(room.Id, out var stats))
             {
                 statusByRoom[room.Id] = "No open reports";
             }
-            else if (roomTickets.Any(t => t.Status == TicketStatus.Pending))
+            else if (stats.HasHighPriority || !stats.HasInProgress)
             {
                 statusByRoom[room.Id] = "Unresolved";
             }
@@ -173,30 +264,35 @@ public class TicketsController(
             }
         }
 
-        var equipmentByRoom = rooms.ToDictionary(r => r.Id, r => _dbContext.Equipment.Where(e => e.RoomId == r.Id).OrderBy(e => e.Name).ToList());
-        var openEquipmentIds = new HashSet<int>(openTickets.Select(t => t.EquipmentId));
+        var equipmentByRoom = rooms.ToDictionary(r => r.Id, r => _lookupCacheService.GetEquipment().Where(e => e.RoomId == r.Id).OrderBy(e => e.Name).ToList());
 
-        var roomData = rooms.Select(r => new
+        var roomData = rooms.Select(r =>
         {
-            id = r.Id,
-            name = r.Name,
-            status = statusByRoom[r.Id],
-            hasOpenTicket = openTickets.Any(t => t.RoomId == r.Id),
-            equipment = equipmentByRoom[r.Id].Select(e => new
+            statsByRoom.TryGetValue(r.Id, out var stats);
+            var viewTicketId = stats is null
+                ? null
+                : (isStaff ? stats.LatestTicketId : stats.MyTicketId);
+
+            return new
             {
-                name = e.Name,
-                hasOpen = openEquipmentIds.Contains(e.Id)
-            }).ToList()
+                id = r.Id,
+                name = r.Name,
+                status = statusByRoom[r.Id],
+                openTicketCount = stats?.OpenTicketCount ?? 0,
+                viewTicketUrl = viewTicketId.HasValue
+                    ? Url.Action("Details", "Tickets", new { id = viewTicketId.Value })
+                    : null,
+                equipment = equipmentByRoom[r.Id].Select(e => new { name = e.Name }).ToList()
+            };
         }).ToList();
 
         ViewBag.Buildings = buildings;
-        ViewBag.Floors = _dbContext.Floors.Include(f => f.Building).OrderBy(f => f.Name).ToList();
+        ViewBag.Floors = _lookupCacheService.GetFloors();
         ViewBag.SelectedBuildingId = selectedBuildingId;
         ViewBag.SelectedFloorId = selectedFloorId;
         ViewBag.Rooms = rooms;
         ViewBag.RoomStatuses = statusByRoom;
         ViewBag.EquipmentByRoom = equipmentByRoom;
-        ViewBag.OpenEquipmentIds = openEquipmentIds;
         ViewBag.RoomDataJson = System.Text.Json.JsonSerializer.Serialize(roomData);
 
         return View();
@@ -219,7 +315,7 @@ public class TicketsController(
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
 
-        if (ticket.ReporterId != user.Id && ticket.AssigneeId != user.Id && !User.IsInRole("Admin"))
+        if (!CanAccessTicket(ticket, user))
         {
             return Forbid();
         }
@@ -404,9 +500,16 @@ public class TicketsController(
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    private static string NormalizeSource(string? source)
+    {
+        return string.Equals(source, "Map", StringComparison.OrdinalIgnoreCase) ? "Map" : "List";
+    }
+
     private bool CanAccessTicket(Ticket ticket, ApplicationUser user)
     {
-        if (User.IsInRole("Admin")) return true;
+        if (User.IsInRole("Admin")
+            || User.IsInRole("ITPersonnel")
+            || User.IsInRole("MaintenancePersonnel")) return true;
         if (ticket.ReporterId == user.Id) return true;
         if (!string.IsNullOrWhiteSpace(ticket.AssigneeId) && ticket.AssigneeId == user.Id) return true;
         return false;
@@ -461,7 +564,7 @@ public class TicketsController(
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
 
-        if (ticket.ReporterId != user.Id && !User.IsInRole("Admin"))
+        if (!CanAccessTicket(ticket, user))
         {
             return Forbid();
         }
@@ -499,32 +602,52 @@ public class TicketsController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [EnableRateLimiting("ReportSubmission")]
+    [RequestSizeLimit(30 * 1024 * 1024)]
     public async Task<IActionResult> Create(TicketCreateViewModel model)
     {
+        if (string.IsNullOrWhiteSpace(model.FormToken) || model.FormToken.Length > 64)
+        {
+            ModelState.AddModelError(string.Empty, "This form expired. Please submit again.");
+            model.FormToken = Guid.NewGuid().ToString("N");
+        }
+
         var uploadedPhotos = new List<IFormFile>();
         if (model.Image is not null) uploadedPhotos.Add(model.Image);
         if (model.Photos is not null) uploadedPhotos.AddRange(model.Photos);
 
+        const int maxPhotosPerTicket = 5;
+        if (uploadedPhotos.Count > maxPhotosPerTicket)
+        {
+            ModelState.AddModelError(nameof(model.Photos), $"You can upload at most {maxPhotosPerTicket} photos per ticket.");
+        }
+
         foreach (var photo in uploadedPhotos)
         {
-            if (!photo.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            if (photo.Length == 0)
             {
-                ModelState.AddModelError(nameof(model.Photos), "Only image files are allowed.");
+                ModelState.AddModelError(nameof(model.Photos), "Empty files are not allowed.");
+                continue;
             }
 
             if (photo.Length > 5 * 1024 * 1024)
             {
                 ModelState.AddModelError(nameof(model.Photos), "Each image must be 5 MB or smaller.");
+                continue;
+            }
+
+            // Validate by magic bytes, never by client Content-Type or file name.
+            var detectedExtension = DetectImageExtension(photo);
+            if (detectedExtension is null)
+            {
+                ModelState.AddModelError(nameof(model.Photos), "Only JPEG and PNG images are allowed.");
             }
         }
 
+        await ValidateLocationAsync(model);
+
         if (!ModelState.IsValid)
         {
-            ViewBag.Buildings = _dbContext.Buildings.OrderBy(b => b.Name).ToList();
-            ViewBag.Floors = _dbContext.Floors.Include(f => f.Building).OrderBy(f => f.Name).ToList();
-            ViewBag.Rooms = _dbContext.Rooms.Include(r => r.Floor).ThenInclude(f => f!.Building).Where(r => r.IsActive).OrderBy(r => r.Name).ToList();
-            ViewBag.Equipment = _dbContext.Equipment.Include(e => e.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building).Where(e => e.Room != null && e.Room!.IsActive).OrderBy(e => e.Name).ToList();
+            LoadCreateViewData();
             return View(model);
         }
 
@@ -534,16 +657,60 @@ public class TicketsController(
             return Challenge();
         }
 
+        // If this exact form already created a ticket, show that ticket instead.
+        var alreadySubmitted = await _dbContext.ReportSubmissionTokens
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == user.Id && s.Token == model.FormToken);
+        if (alreadySubmitted?.TicketId is int firstTicketId)
+        {
+            TempData["Message"] = "This report was already submitted.";
+            return RedirectToAction(nameof(Details), new { id = firstTicketId });
+        }
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
+        // Insert the token first. Its unique index is the atomic duplicate gate.
+        var submission = new ReportSubmissionToken
+        {
+            UserId = user.Id,
+            Token = model.FormToken
+        };
+        _dbContext.ReportSubmissionTokens.Add(submission);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsDuplicateSubmissionToken(ex))
+        {
+            await transaction.RollbackAsync();
+            return await ShowExistingSubmissionAsync(user.Id, model.FormToken);
+        }
+
+        // Count only the request that actually owns the token.
+        if (!_submissionLimiter.TryAcquire(user.Id))
+        {
+            await transaction.RollbackAsync();
+            return new ContentResult
+            {
+                StatusCode = StatusCodes.Status429TooManyRequests,
+                Content = "You can submit at most 3 reports per hour. Please try again later.",
+                ContentType = "text/plain"
+            };
+        }
+
         var ticket = await _ticketWorkflowService.CreateAsync(model, user);
 
         if (uploadedPhotos.Count > 0)
         {
-            var uploads = Path.Combine(_environment.WebRootPath, "uploads", "tickets", ticket.Id.ToString());
+            // Store outside wwwroot so files are not directly browsable.
+            var uploads = Path.Combine(_environment.ContentRootPath, "uploads", "tickets", ticket.Id.ToString());
             Directory.CreateDirectory(uploads);
 
             foreach (var photo in uploadedPhotos)
             {
-                var fileName = Guid.NewGuid().ToString("N") + Path.GetExtension(photo.FileName);
+                var extension = DetectImageExtension(photo)!;
+                var fileName = Guid.NewGuid().ToString("N") + extension;
                 var filePath = Path.Combine(uploads, fileName);
                 await using var stream = System.IO.File.Create(filePath);
                 await photo.CopyToAsync(stream);
@@ -559,7 +726,157 @@ public class TicketsController(
             await _dbContext.SaveChangesAsync();
         }
 
+        submission.TicketId = ticket.Id;
+        submission.CompletedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
         TempData["Message"] = $"Report submitted. Tracking: {ticket.TrackingNumber}";
         return RedirectToAction("Index", "Home");
+    }
+
+    private async Task ValidateLocationAsync(TicketCreateViewModel model)
+    {
+        if (model.BuildingId <= 0 || model.FloorId <= 0 || model.RoomId <= 0 || model.EquipmentId <= 0)
+        {
+            // The range attributes already report missing IDs.
+            return;
+        }
+
+        var room = await _dbContext.Rooms
+            .AsNoTracking()
+            .Where(r => r.Id == model.RoomId && r.IsActive)
+            .Select(r => new
+            {
+                r.FloorId,
+                BuildingId = r.Floor != null ? (int?)r.Floor.BuildingId : null
+            })
+            .FirstOrDefaultAsync();
+
+        if (room is null)
+        {
+            ModelState.AddModelError(nameof(model.RoomId), "Select an active room.");
+            return;
+        }
+
+        if (room.FloorId != model.FloorId)
+        {
+            ModelState.AddModelError(nameof(model.FloorId), "The selected floor does not match the room.");
+        }
+
+        if (room.BuildingId is null || room.BuildingId != model.BuildingId)
+        {
+            ModelState.AddModelError(nameof(model.BuildingId), "The selected building does not match the room.");
+        }
+
+        var equipmentBelongsToRoom = await _dbContext.Equipment
+            .AsNoTracking()
+            .AnyAsync(e => e.Id == model.EquipmentId && e.RoomId == model.RoomId);
+        if (!equipmentBelongsToRoom)
+        {
+            ModelState.AddModelError(nameof(model.EquipmentId), "Select equipment that belongs to the selected room.");
+        }
+    }
+
+    private static bool IsDuplicateSubmissionToken(DbUpdateException ex)
+    {
+        return ex.InnerException is SqliteException sqlite
+            && (sqlite.SqliteErrorCode == 19 || sqlite.SqliteErrorCode == 5);
+    }
+
+    private async Task<IActionResult> ShowExistingSubmissionAsync(string userId, string token)
+    {
+        // A concurrent duplicate may still be finishing. Give it a moment.
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                _dbContext.ChangeTracker.Clear();
+                var existing = await _dbContext.ReportSubmissionTokens
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.UserId == userId && s.Token == token);
+
+                if (existing?.TicketId is int ticketId)
+                {
+                    TempData["Message"] = "This report was already submitted.";
+                    return RedirectToAction(nameof(Details), new { id = ticketId });
+                }
+            }
+            catch (SqliteException)
+            {
+                // The first request still has the database locked; retry shortly.
+            }
+
+            await Task.Delay(100);
+        }
+
+        TempData["Error"] = "This report is already being submitted. Please check My Reports.";
+        return RedirectToAction(nameof(MyReports));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Photo(int id)
+    {
+        var photo = await _dbContext.TicketPhotos
+            .Include(p => p.Ticket)
+            .FirstOrDefaultAsync(p => p.Id == id);
+        if (photo?.Ticket is null)
+        {
+            return NotFound();
+        }
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null || !CanAccessTicket(photo.Ticket, user))
+        {
+            // Do not reveal whether the photo exists.
+            return NotFound();
+        }
+
+        var uploadsRoot = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "uploads"));
+        var fullPath = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, photo.FilePath.Replace('/', Path.DirectorySeparatorChar)));
+        if (!fullPath.StartsWith(uploadsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        var contentType = photo.FilePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? "image/png"
+            : "image/jpeg";
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Disposition"] = "inline";
+
+        return PhysicalFile(fullPath, contentType);
+    }
+
+    private static string? DetectImageExtension(IFormFile file)
+    {
+        if (file is null || file.Length < 8)
+        {
+            return null;
+        }
+
+        Span<byte> header = stackalloc byte[8];
+        using var stream = file.OpenReadStream();
+        var read = stream.Read(header);
+        if (read < 8)
+        {
+            return null;
+        }
+
+        // JPEG: FF D8 FF
+        if (header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            return ".jpg";
+        }
+
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+            && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A)
+        {
+            return ".png";
+        }
+
+        return null;
     }
 }

@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Most Reported Rooms and Equipment";
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <h1>Most Reported Rooms and Equipment</h1>
@@ -49,11 +50,14 @@
 <canvas id="equipmentChart" height="120"></canvas>
 
 @section Scripts {
+    <div id="mostReportedData" data-rooms="@Model.RoomCountsJson" data-equipment="@Model.EquipmentCountsJson" hidden></div>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script>
+    <script nonce="@cspNonce">
         (function () {
-            const roomData = @Html.Raw(Model.RoomCountsJson);
-            const equipmentData = @Html.Raw(Model.EquipmentCountsJson);
+            // Read the JSON from data attributes so Razor encodes it safely.
+            const reportData = document.getElementById('mostReportedData');
+            const roomData = JSON.parse(reportData.dataset.rooms);
+            const equipmentData = JSON.parse(reportData.dataset.equipment);
 
             const roomCtx = document.getElementById('roomsChart');
             if (roomCtx) {

@@ -287,6 +287,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsSafetyHazard")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -304,6 +307,7 @@ namespace appdevPUPSCOUT.Data.Migrations
                         new
                         {
                             Id = 1,
+                            IsSafetyHazard = false,
                             Name = "Projector",
                             RoomId = 1
                         });
@@ -378,7 +382,10 @@ namespace appdevPUPSCOUT.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Code")
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CodeHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -396,12 +403,50 @@ namespace appdevPUPSCOUT.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RequestIp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Salt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Used")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
                     b.ToTable("OtpCodes");
+                });
+
+            modelBuilder.Entity("appdevPUPSCOUT.Models.ReportSubmissionToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TicketId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Token")
+                        .IsUnique();
+
+                    b.ToTable("ReportSubmissionTokens");
                 });
 
             modelBuilder.Entity("appdevPUPSCOUT.Models.Room", b =>
@@ -448,6 +493,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<int>("Category")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ClosureType")
                         .HasColumnType("INTEGER");
 
@@ -464,6 +512,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<int>("Priority")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("PriorityIsManual")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("RejectReason")
                         .HasColumnType("TEXT");
 
@@ -473,6 +524,10 @@ namespace appdevPUPSCOUT.Data.Migrations
 
                     b.Property<int>("RoomId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
@@ -497,6 +552,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.HasIndex("RoomId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("TrackingNumber")
+                        .IsUnique();
 
                     b.ToTable("Tickets");
                 });

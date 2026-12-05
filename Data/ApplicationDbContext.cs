@@ -18,6 +18,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
+    public DbSet<ReportSubmissionToken> ReportSubmissionTokens => Set<ReportSubmissionToken>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -32,10 +33,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<Ticket>().HasOne(t => t.Assignee).WithMany()
             .HasForeignKey(t => t.AssigneeId).OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<Ticket>().HasIndex(t => t.TrackingNumber).IsUnique();
         builder.Entity<Ticket>().HasIndex(t => t.Status);
         builder.Entity<Ticket>().HasIndex(t => t.CreatedAt);
         builder.Entity<Ticket>().HasIndex(t => t.RoomId);
         builder.Entity<Ticket>().HasIndex(t => t.EquipmentId);
+
+        builder.Entity<ReportSubmissionToken>().HasIndex(t => new { t.UserId, t.Token }).IsUnique();
 
         builder.Entity<TicketPhoto>().HasOne(p => p.Ticket).WithMany(t => t.Photos)
             .HasForeignKey(p => p.TicketId).OnDelete(DeleteBehavior.Cascade);

@@ -1,0 +1,22 @@
+@page
+@model SuspendedModel
+@{
+    ViewData["Title"] = Model.IsDeactivated ? "Account deactivated" : "Account suspended";
+}
+
+<h1>@ViewData["Title"]</h1>
+
+@if (Model.IsDeactivated)
+{
+    <p>Your account has been deactivated.</p>
+}
+else
+{
+    <p>
+        Your account is suspended@(Model.Until.HasValue ? $" until {Model.Until.Value:u}" : "").
+    </p>
+}
+
+<p>To appeal, contact <strong>@Model.AppealContact</strong>.</p>
+
+<p><a asp-area="Identity" asp-page="/Account/Login">Back to login</a></p>

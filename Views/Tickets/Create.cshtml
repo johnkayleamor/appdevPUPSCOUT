@@ -2,12 +2,15 @@
 
 @{
     ViewData["Title"] = "Submit Report";
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <h1>Submit Report</h1>
 
-<form asp-action="Create" method="post" enctype="multipart/form-data">
+<form asp-action="Create" method="post" enctype="multipart/form-data" id="createReportForm">
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <input type="hidden" asp-for="Source" />
+    <input type="hidden" asp-for="FormToken" />
 
     <div class="mb-3">
         <label asp-for="Category" class="form-label"></label>
@@ -68,7 +71,8 @@
     </div>
     <div id="similarWarning" class="alert alert-warning d-none">
         A similar open report exists for this room and equipment:
-        <a id="similarLink" href="#" target="_blank">View ticket</a>.
+        <span id="similarSummary"></span>
+        <a id="similarLink" href="#" target="_blank" class="d-none">View ticket</a>.
         You can still submit a new report.
     </div>
 
@@ -84,12 +88,42 @@
         <span asp-validation-for="Photos" class="text-danger"></span>
     </div>
 
-    <button type="submit" class="btn btn-primary">Submit Report</button>
+    <button type="submit" class="btn btn-primary" id="submitReportButton">Submit Report</button>
 </form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@cspNonce">
+        (function () {
+            const form = document.getElementById('createReportForm');
+            const button = document.getElementById('submitReportButton');
+            if (!form || !button) return;
+
+            form.addEventListener('submit', function (e) {
+                if (button.dataset.submitting === 'true') {
+                    e.preventDefault();
+                    return;
+                }
+
+                // Let jQuery validation finish first so client-side errors keep
+                // the button usable. Then check the browser's built-in rules.
+                const validator = window.jQuery && window.jQuery(form).data('validator');
+                if (validator && !window.jQuery(form).valid()) return;
+                if (!form.checkValidity()) return;
+
+                button.dataset.submitting = 'true';
+                button.disabled = true;
+                button.textContent = 'Submitting...';
+            });
+
+            window.addEventListener('pageshow', function () {
+                button.dataset.submitting = '';
+                button.disabled = false;
+                button.textContent = 'Submit Report';
+            });
+        })();
+    </script>
+    <script nonce="@cspNonce">
         (function () {
             const input = document.querySelector('input[name="Photos"]');
             if (!input) return;
@@ -98,20 +132,36 @@
                 if (!files.length) return;
                 const compressed = [];
                 for (const file of files) {
-                    if (!file.type.startsWith('image/')) { compressed.push(file); continue; }
-                    const img = await new Promise((resolve, reject) => {
-                        const i = new Image();
-                        i.onload = () => resolve(i);
-                        i.onerror = reject;
-                        i.src = URL.createObjectURL(file);
-                    });
-                    const scale = Math.min(1, 1280 / img.width);
-                    const canvas = document.createElement('canvas');
-                    canvas.width = Math.round(img.width * scale);
-                    canvas.height = Math.round(img.height * scale);
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+                    if (!file.type.startsWith('image/')) {
+                        alert('Only image files can be uploaded.');
+                        continue;
+                    }
+
+                    let blob = null;
+                    try {
+                        const img = await new Promise((resolve, reject) => {
+                            const i = new Image();
+                            i.onload = () => resolve(i);
+                            i.onerror = reject;
+                            i.src = URL.createObjectURL(file);
+                        });
+                        const scale = Math.min(1, 1280 / img.width);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+                    } catch (e) {
+                        alert('Could not read this image. Please choose a JPEG or PNG file.');
+                        continue;
+                    }
+
+                    if (!blob) {
+                        alert('Could not compress this image. Please choose a JPEG or PNG file.');
+                        continue;
+                    }
+
                     compressed.push(new File([blob], file.name.replace(/\\.[^.]+$/, '.jpg'), { type: 'image/jpeg' }));
                 }
                 const dt = new DataTransfer();
@@ -120,7 +170,7 @@
             });
         })();
     </script>
-    <script>
+    <script nonce="@cspNonce">
         (function () {
             const building = document.getElementById('BuildingId');
             const floor = document.getElementById('FloorId');
@@ -182,16 +232,26 @@
 
             async function checkSimilar() {
                 const warning = document.getElementById('similarWarning');
+                const summary = document.getElementById('similarSummary');
                 const link = document.getElementById('similarLink');
                 const rId = room.value;
                 const eId = equipment.value;
                 warning.classList.add('d-none');
+                link.classList.add('d-none');
+                summary.textContent = '';
                 if (!rId || rId === '0' || !eId || eId === '0') return;
                 const res = await fetch('/Tickets/GetOpenTickets?roomId=' + encodeURIComponent(rId) + '&equipmentId=' + encodeURIComponent(eId));
                 const data = await res.json();
                 if (data && data.length) {
-                    link.href = '/Tickets/Details/' + data[0].id;
-                    link.textContent = data[0].trackingNumber + ' (' + data[0].status + ')';
+                    const ticket = data[0];
+                    const createdAt = new Date(ticket.createdAt).toLocaleString();
+                    summary.textContent = ticket.trackingNumber + ' (' + ticket.status + ', ' + createdAt + '). ';
+
+                    // Only the reporter, assigned staff, or an admin may open it.
+                    if (ticket.canView && ticket.url) {
+                        link.href = ticket.url;
+                        link.classList.remove('d-none');
+                    }
                     warning.classList.remove('d-none');
                 }
             }

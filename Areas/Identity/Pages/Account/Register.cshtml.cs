@@ -16,13 +16,17 @@ public class RegisterModel(
     SignInManager<ApplicationUser> signInManager,
     IEmailSender emailSender,
     RoleManager<IdentityRole> roleManager,
-    OtpService otpService) : PageModel
+    OtpService otpService,
+    IConfiguration configuration,
+    IEmailQueue emailQueue) : PageModel
 {
     private readonly UserManager<ApplicationUser> _userManager = userManager;
     private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
     private readonly IEmailSender _emailSender = emailSender;
     private readonly RoleManager<IdentityRole> _roleManager = roleManager;
     private readonly OtpService _otpService = otpService;
+    private readonly IConfiguration _configuration = configuration;
+    private readonly IEmailQueue _emailQueue = emailQueue;
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -66,9 +70,11 @@ public class RegisterModel(
     {
         returnUrl ??= Url.Content("~/");
 
-        if (!Input.Email.EndsWith("@pup.edu.ph", StringComparison.OrdinalIgnoreCase))
+        Input.Email = NormalizeEmail(Input.Email);
+
+        if (!IsAllowedEmail(Input.Email))
         {
-            ModelState.AddModelError("Input.Email", "Only @pup.edu.ph email addresses are allowed.");
+            ModelState.AddModelError("Input.Email", "Please use your PUP email address.");
         }
 
         if (Input.Role is not "Student" and not "Teacher")
@@ -82,21 +88,42 @@ public class RegisterModel(
         {
             if (string.IsNullOrWhiteSpace(Input.Code))
             {
-                if (await _userManager.FindByEmailAsync(Input.Email) is not null)
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+
+                // Always record the request and do the same work, whether the
+                // email is registered or not. This keeps rate limits equal.
+                var existingUser = await _userManager.FindByEmailAsync(Input.Email);
+                var (success, code, error) = await _otpService.GenerateAsync(Input.Email, OtpService.EmailConfirmation, ip);
+                if (!success || code is null)
                 {
-                    ModelState.AddModelError(string.Empty, "An account with this email already exists.");
+                    CodeSent = true;
+                    ModelState.AddModelError(string.Empty, error ?? "Please try again in a moment.");
                     return Page();
                 }
 
-                var otp = await _otpService.GenerateAsync(Input.Email, OtpService.EmailConfirmation);
+                // Existing accounts get an informational email; new accounts get
+                // the code. The page message stays the same for both.
+                var message = existingUser is not null
+                    ? new EmailMessage(
+                        "AccountAlreadyExists",
+                        Input.Email,
+                        "Account already exists",
+                        "An account with this email already exists. If this was not you, please contact support.")
+                    : new EmailMessage(
+                        "EmailConfirmationOtp",
+                        Input.Email,
+                        "Confirm your email",
+                        $"Your verification code is: <b>{code}</b>. It expires in 10 minutes.");
 
-                await _emailSender.SendEmailAsync(
-                    Input.Email,
-                    "Confirm your email",
-                    $"Your verification code is: <b>{otp}</b>. It expires in 10 minutes.");
+                if (!await _emailQueue.EnqueueAsync(message))
+                {
+                    CodeSent = true;
+                    ModelState.AddModelError(string.Empty, "Please try again in a moment.");
+                    return Page();
+                }
 
                 CodeSent = true;
-                ModelState.AddModelError(string.Empty, "A verification code has been sent to your PUP webmail.");
+                ModelState.AddModelError(string.Empty, "If eligible, a verification code has been sent to your PUP webmail.");
                 return Page();
             }
 
@@ -118,7 +145,8 @@ public class RegisterModel(
                     await _roleManager.CreateAsync(new IdentityRole(Input.Role));
                 }
 
-                await _userManager.AddToRoleAsync(user, Input.Role);
+                // New accounts get exactly one role.
+                await RoleAssignment.SetSingleRoleAsync(_userManager, user, Input.Role);
 
                 await _signInManager.SignInAsync(user, isPersistent: false);
                 return LocalRedirect(returnUrl);
@@ -132,5 +160,20 @@ public class RegisterModel(
 
         CodeSent = CodeSent || !string.IsNullOrWhiteSpace(Input.Code);
         return Page();
+    }
+
+    private string NormalizeEmail(string email) => (email ?? string.Empty).Trim().ToLowerInvariant();
+
+    private bool IsAllowedEmail(string email)
+    {
+        email = NormalizeEmail(email);
+        if (email.Contains(' ')) return false;
+        var firstAt = email.IndexOf('@');
+        var lastAt = email.LastIndexOf('@');
+        if (firstAt <= 0 || firstAt != lastAt) return false;
+        var domain = email[(lastAt + 1)..];
+
+        var allowed = _configuration.GetSection("Registration:AllowedEmailDomains").Get<string[]>() ?? Array.Empty<string>();
+        return allowed.Any(d => string.Equals(d.Trim().ToLowerInvariant(), domain, StringComparison.Ordinal));
     }
 }
