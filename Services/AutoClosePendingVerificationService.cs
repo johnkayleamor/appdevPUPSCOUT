@@ -16,6 +16,11 @@ public class AutoClosePendingVerificationService(IServiceScopeFactory scopeFacto
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Run every 10-15 minutes so expired tickets do not stay open for up
+        // to an hour. The value comes from appsettings.json.
+        var intervalMinutes = _configuration.GetValue<int>("Verification:AutoCloseIntervalMinutes", 10);
+        var interval = TimeSpan.FromMinutes(Math.Clamp(intervalMinutes, 10, 15));
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -29,7 +34,7 @@ public class AutoClosePendingVerificationService(IServiceScopeFactory scopeFacto
 
             try
             {
-                await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
+                await Task.Delay(interval, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -44,6 +49,8 @@ public class AutoClosePendingVerificationService(IServiceScopeFactory scopeFacto
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var workflow = scope.ServiceProvider.GetRequiredService<TicketWorkflowService>();
         var hours = _configuration.GetValue<int>("Verification:TimeLimitHours", 72);
+
+        // Ticket times are stored in UTC, so compare against UtcNow.
         var cutoff = DateTime.UtcNow.AddHours(-hours);
 
         var pending = await dbContext.Tickets

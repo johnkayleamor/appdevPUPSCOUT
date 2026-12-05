@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
+using appdevPUPSCOUT.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -94,7 +95,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
             // F05: check the account on every request.
             var now = DateTimeOffset.UtcNow;
-            var isSuspended = user?.LockoutEnd is not null && user.LockoutEnd > now;
+            var isSuspended = SuspensionPolicy.IsSuspended(user, now);
             if (user is null || user.IsDeactivated || isSuspended)
             {
                 var state = (user is null || user.IsDeactivated) ? "deactivated" : "suspended";
@@ -172,6 +173,11 @@ if (app.Environment.IsDevelopment())
 else
 {
     app.UseExceptionHandler("/Home/Error");
+}
+
+// HSTS applies to every non-development environment, including staging.
+if (!app.Environment.IsDevelopment())
+{
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
@@ -190,6 +196,36 @@ foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownPr
     }
 }
 app.UseForwardedHeaders(forwardedOptions);
+
+// Add security headers to every response. Inline scripts use a per-request nonce.
+// The current views also use inline style attributes, so style-src needs
+// 'unsafe-inline'. No other inline script is allowed.
+app.Use(async (context, next) =>
+{
+    var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+    context.Items["CspNonce"] = nonce;
+
+    var csp = string.Join("; ", new[]
+    {
+        "default-src 'self'",
+        $"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'"
+    });
+
+    context.Response.Headers["Content-Security-Policy"] = csp;
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+
+    await next();
+});
 
 app.UseHttpsRedirection();
 
@@ -306,17 +342,6 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = app.Logger;
 
-        // Warn about any seeded account that still accepts the old default password.
-        foreach (var role in roles)
-        {
-            var email = $"{role.ToLower()}@pup.edu.ph";
-            var existing = await userManager.FindByEmailAsync(email);
-            if (existing is not null && await userManager.CheckPasswordAsync(existing, "Passw0rd!"))
-            {
-                logger.LogWarning("Seeded account {Email} still accepts the old default password. Reset it manually; passwords are not changed automatically.", email);
-            }
-        }
-
         foreach (var role in roles)
         {
             var email = $"{role.ToLower()}@pup.edu.ph";
@@ -327,7 +352,7 @@ using (var scope = app.Services.CreateScope())
             if (string.IsNullOrWhiteSpace(password))
             {
                 // No password configured in user secrets; skip creating this test user.
-                logger.LogWarning("Missing seed password for {Role}: set SeedPasswords:{Role} or SeedUsers:Password in user secrets. Skipping seeded user {Email}.", role, role, email);
+                logger.LogWarning("Missing seed password for {Role}: set SeedPasswords:{Role} or SeedUsers:Password in user secrets. Skipping seeded user {MaskedEmail}.", role, role, appdevPUPSCOUT.Services.LogMasking.MaskEmail(email));
                 continue;
             }
 
@@ -338,9 +363,11 @@ using (var scope = app.Services.CreateScope())
                 await userManager.CreateAsync(user, password);
             }
 
-            if (!await userManager.IsInRoleAsync(user, role))
+            // Seeded accounts must also end up with exactly one role.
+            var seededRoles = await userManager.GetRolesAsync(user);
+            if (!(seededRoles.Count == 1 && string.Equals(seededRoles[0], role, StringComparison.Ordinal)))
             {
-                await userManager.AddToRoleAsync(user, role);
+                await RoleAssignment.SetSingleRoleAsync(userManager, user, role);
             }
         }
     }
@@ -360,23 +387,22 @@ using (var scope = app.Services.CreateScope())
             {
                 if (!target.EmailConfirmed)
                 {
-                    app.Logger.LogWarning("Bootstrap:AdminEmail {Email} is not email-confirmed; no promotion performed.", bootstrapEmail);
+                    app.Logger.LogWarning("Bootstrap:AdminEmail {MaskedEmail} is not email-confirmed; no promotion performed.", appdevPUPSCOUT.Services.LogMasking.MaskEmail(bootstrapEmail));
                 }
                 else
                 {
-                    await userManager.AddToRoleAsync(target, "Admin");
+                    // Replace all current roles with Admin. This user gets exactly one role.
+                    var promotion = new appdevPUPSCOUT.Services.BootstrapAdminPromotionService(
+                        userManager,
+                        scope.ServiceProvider.GetRequiredService<appdevPUPSCOUT.Services.AuditService>());
+                    await promotion.PromoteAsync(target);
 
-                    var auditService = scope.ServiceProvider.GetRequiredService<appdevPUPSCOUT.Services.AuditService>();
-                    await auditService.Log(null, "BootstrapAdmin", null,
-                        $"Promoted {target.Email} to Admin via Bootstrap:AdminEmail.",
-                        target.Id, target.Email, "Startup");
-
-                    app.Logger.LogWarning("Promoted {Email} to Admin via Bootstrap:AdminEmail. Remove Bootstrap:AdminEmail now.", bootstrapEmail);
+                    app.Logger.LogWarning("Promoted {MaskedEmail} to Admin via Bootstrap:AdminEmail. Remove Bootstrap:AdminEmail now.", appdevPUPSCOUT.Services.LogMasking.MaskEmail(bootstrapEmail));
                 }
             }
             else
             {
-                app.Logger.LogWarning("Bootstrap:AdminEmail {Email} was not found; no account was created or promoted.", bootstrapEmail);
+                app.Logger.LogWarning("Bootstrap:AdminEmail {MaskedEmail} was not found; no account was created or promoted.", appdevPUPSCOUT.Services.LogMasking.MaskEmail(bootstrapEmail));
             }
         }
     }

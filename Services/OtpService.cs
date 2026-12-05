@@ -85,8 +85,14 @@ public class OtpService(ApplicationDbContext db, IConfiguration configuration)
 
         var now = DateTime.UtcNow;
 
-        var existing = db.OtpCodes.Where(o => o.Email == email && o.Purpose == purpose && !o.Used);
-        db.OtpCodes.RemoveRange(existing);
+        // Keep old attempts so daily and burst counters still see them.
+        var existing = await db.OtpCodes
+            .Where(o => o.Email == email && o.Purpose == purpose && !o.Used)
+            .ToListAsync();
+        foreach (var old in existing)
+        {
+            old.Used = true;
+        }
 
         var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         var saltBytes = RandomNumberGenerator.GetBytes(16);

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
@@ -33,6 +34,18 @@ public class AdminController(
     private readonly ILogger<AdminController> _logger = logger;
     private readonly Services.IEmailQueue _emailQueue = emailQueue;
 
+    public override void OnActionExecuted(ActionExecutedContext context)
+    {
+        base.OnActionExecuted(context);
+
+        // Every admin POST can change buildings, floors, rooms, or equipment.
+        // Invalidate in one place so future lookup actions cannot forget it.
+        if (HttpMethods.IsPost(context.HttpContext.Request.Method))
+        {
+            _lookupCacheService.Invalidate();
+        }
+    }
+
     public async Task<IActionResult> Users()
     {
         var users = _userManager.Users.OrderBy(u => u.Email).ToList();
@@ -48,7 +61,7 @@ public class AdminController(
                 Email = user.Email,
                 Roles = roles,
                 AllRoles = _roleManager.Roles.Select(r => r.Name!).OrderBy(n => n).ToList(),
-                SelectedRole = roles.FirstOrDefault() ?? string.Empty,
+                SelectedRole = Services.RoleAssignment.GetSingleRole(roles.ToList()),
                 IsDeactivated = user.IsDeactivated,
                 LockoutEnd = user.LockoutEnd,
                 InvalidReportCount = invalidCount
@@ -62,20 +75,38 @@ public class AdminController(
     private static readonly SemaphoreSlim AdminChangeLock = new(1, 1);
 
     private bool IsActiveAdmin(ApplicationUser user)
-        => !user.IsDeactivated && (user.LockoutEnd is null || user.LockoutEnd <= DateTimeOffset.UtcNow);
+        => !user.IsDeactivated && !Services.SuspensionPolicy.IsSuspended(user, DateTimeOffset.UtcNow);
 
     private async Task<int> CountActiveAdminsAsync()
     {
         var admins = await _userManager.GetUsersInRoleAsync("Admin");
-        return admins.Count(IsActiveAdmin);
+        var count = 0;
+
+        foreach (var user in admins)
+        {
+            var roles = await _userManager.GetRolesAsync(user);
+            var singleRole = Services.RoleAssignment.GetSingleRole(roles.ToList());
+            if (string.Equals(singleRole, "Admin", StringComparison.Ordinal) && IsActiveAdmin(user))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ChangeRole(string userId, string role)
     {
-        if (!await _roleManager.RoleExistsAsync(role))
+        var admin = await _userManager.GetUserAsync(User);
+
+        // Audit blocked role changes, but keep the response generic.
+        if (string.IsNullOrWhiteSpace(role) || !await _roleManager.RoleExistsAsync(role))
         {
+            await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                $"Blocked attempt to change role to invalid role '{role}'.",
+                userId, null, User.Identity?.Name);
             return BadRequest();
         }
 
@@ -87,12 +118,15 @@ public class AdminController(
             var user = await _userManager.FindByIdAsync(userId);
             if (user is null)
             {
+                await _auditService.Log(admin?.Id, "ChangeRoleBlocked", null,
+                    $"Blocked attempt to change role for missing user '{userId}'.",
+                    userId, "not found", User.Identity?.Name);
+                await transaction.CommitAsync();
                 return NotFound();
             }
 
-            var admin = await _userManager.GetUserAsync(User);
             var currentRoles = await _userManager.GetRolesAsync(user);
-            var currentRole = currentRoles.FirstOrDefault() ?? string.Empty;
+            var currentRole = Services.RoleAssignment.GetSingleRole(currentRoles.ToList());
             var roleChanged = !(currentRoles.Count == 1 && string.Equals(currentRoles[0], role, StringComparison.Ordinal));
 
             // Block changing your own role.
@@ -121,17 +155,12 @@ public class AdminController(
 
             if (roleChanged)
             {
-                if (currentRoles.Count > 0)
-                {
-                    await _userManager.RemoveFromRolesAsync(user, currentRoles);
-                }
-
-                await _userManager.AddToRoleAsync(user, role);
-                // Apply the new role immediately and invalidate stale cookies.
-                await _userManager.UpdateSecurityStampAsync(user);
+                // Replace all old roles with this one role.
+                var oldRoles = await Services.RoleAssignment.SetSingleRoleAsync(_userManager, user, role);
+                var oldRoleText = oldRoles.Count == 0 ? "none" : string.Join(", ", oldRoles);
 
                 await _auditService.Log(admin?.Id, "RoleChange", null,
-                    $"Role changed from {currentRole} to {role}.",
+                    $"Role changed from {oldRoleText} to {role}.",
                     user.Id, user.Email, User.Identity?.Name);
             }
             else
@@ -1034,8 +1063,7 @@ public class AdminController(
             if (hasTickets)
             {
                 room.IsActive = false;
-            await _dbContext.SaveChangesAsync();
-            _lookupCacheService.Invalidate();
+                await _dbContext.SaveChangesAsync();
 
                 TempData["Message"] = "Room has existing tickets and was marked inactive.";
             }

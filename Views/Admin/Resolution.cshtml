@@ -2,6 +2,7 @@
     ViewData["Title"] = "Resolution and Workload";
     var from = (DateTime)ViewBag.From;
     var to = (DateTime)ViewBag.To;
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <h1>Resolution time and staff workload</h1>
@@ -95,7 +96,7 @@
 <canvas id="sourceChart" height="120"></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
+<script nonce="@cspNonce">
     const categoryLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.CategoryLabels));
     const categoryAvgs = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.CategoryCompletionAvgs));
     const categoryCtx = document.getElementById('categoryChart');

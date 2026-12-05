@@ -87,16 +87,57 @@ public class TicketsController(
     public IActionResult GetRoomsByFloor(int floorId) => GetRooms(floorId);
 
     [HttpGet]
-    public IActionResult GetOpenTickets(int roomId, int equipmentId)
+    public async Task<IActionResult> GetOpenTickets(int roomId, int equipmentId)
     {
+        if (roomId <= 0 || equipmentId <= 0) return BadRequest();
+
+        var validLocation = await _dbContext.Equipment
+            .AsNoTracking()
+            .AnyAsync(e => e.Id == equipmentId
+                && e.RoomId == roomId
+                && e.Room != null
+                && e.Room.IsActive
+                && e.Room.Floor != null
+                && e.Room.Floor.Building != null);
+        if (!validLocation) return BadRequest();
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
+
+        var isAdmin = User.IsInRole("Admin");
         var openStatuses = new[] { TicketStatus.Pending, TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.PendingVerification };
-        var tickets = _dbContext.Tickets
+
+        // Keep the warning available to every signed-in user, but only load the
+        // fields needed for the warning. Full ticket data stays on Details.
+        var tickets = await _dbContext.Tickets
             .AsNoTracking()
             .Where(t => t.RoomId == roomId && t.EquipmentId == equipmentId && openStatuses.Contains(t.Status))
             .OrderByDescending(t => t.CreatedAt)
-            .Select(t => new { id = t.Id, trackingNumber = t.TrackingNumber, status = t.Status.ToString() })
-            .ToList();
-        return Json(tickets);
+            .Select(t => new
+            {
+                t.Id,
+                t.TrackingNumber,
+                t.Status,
+                t.CreatedAt,
+                t.ReporterId,
+                t.AssigneeId
+            })
+            .ToListAsync();
+
+        var result = tickets.Select(t =>
+        {
+            var canView = isAdmin || t.ReporterId == user.Id || t.AssigneeId == user.Id;
+            return new
+            {
+                trackingNumber = t.TrackingNumber,
+                status = t.Status.ToString(),
+                createdAt = t.CreatedAt,
+                canView,
+                url = canView ? Url.Action(nameof(Details), new { id = t.Id }) : null
+            };
+        }).ToList();
+
+        return Json(result);
     }
 
     [HttpGet]
@@ -115,6 +156,28 @@ public class TicketsController(
 
     public async Task<IActionResult> Map(int? buildingId, int? floorId)
     {
+        if (buildingId is int requestedBuildingId)
+        {
+            if (requestedBuildingId <= 0 || !await _dbContext.Buildings.AnyAsync(b => b.Id == requestedBuildingId))
+            {
+                return BadRequest();
+            }
+        }
+
+        if (floorId is int requestedFloorId)
+        {
+            if (requestedFloorId <= 0) return BadRequest();
+
+            var floorBuildingId = await _dbContext.Floors
+                .Where(f => f.Id == requestedFloorId)
+                .Select(f => (int?)f.BuildingId)
+                .FirstOrDefaultAsync();
+            if (floorBuildingId is null) return BadRequest();
+            if (buildingId is int parentBuildingId && parentBuildingId != floorBuildingId) return BadRequest();
+
+            buildingId = floorBuildingId;
+        }
+
         var buildings = _lookupCacheService.GetBuildings();
         if (!buildings.Any())
         {
@@ -153,28 +216,45 @@ public class TicketsController(
         }
 
         var rooms = _lookupCacheService.GetRooms()
-            .Where(r => r.FloorId == selectedFloorId)
+            .Where(r => r.FloorId == selectedFloorId && r.IsActive)
             .OrderBy(r => r.Name)
             .ToList();
 
-        var openStatuses = new[] { TicketStatus.Pending, TicketStatus.Assigned, TicketStatus.InProgress, TicketStatus.PendingVerification };
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
 
-        var openTickets = await _dbContext.Tickets
+        // Staff and admins can open any ticket; everyone else only their own.
+        var isStaff = User.IsInRole("Admin")
+            || User.IsInRole("ITPersonnel")
+            || User.IsInRole("MaintenancePersonnel");
+
+        // One grouped query per floor for the room counts and status flags.
+        var roomStats = await _dbContext.Tickets
             .AsNoTracking()
-            .Include(t => t.Room)
-            .Include(t => t.Equipment)
-            .Where(t => t.Room != null && t.Room.FloorId == selectedFloorId && openStatuses.Contains(t.Status))
+            .Where(t => t.Room != null && t.Room.FloorId == selectedFloorId)
+            .Where(t => t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam)
+            .GroupBy(t => t.RoomId)
+            .Select(g => new
+            {
+                RoomId = g.Key,
+                OpenTicketCount = g.Count(),
+                HasHighPriority = g.Any(t => t.Priority == TicketPriority.High || t.Priority == TicketPriority.Critical),
+                HasInProgress = g.Any(t => t.Status == TicketStatus.InProgress),
+                LatestTicketId = g.Max(t => t.Id),
+                MyTicketId = g.Max(t => t.ReporterId == user.Id || t.AssigneeId == user.Id ? (int?)t.Id : null)
+            })
             .ToListAsync();
+
+        var statsByRoom = roomStats.ToDictionary(s => s.RoomId);
 
         var statusByRoom = new Dictionary<int, string>();
         foreach (var room in rooms)
         {
-            var roomTickets = openTickets.Where(t => t.RoomId == room.Id).ToList();
-            if (!roomTickets.Any())
+            if (!statsByRoom.TryGetValue(room.Id, out var stats))
             {
                 statusByRoom[room.Id] = "No open reports";
             }
-            else if (roomTickets.Any(t => t.Status == TicketStatus.Pending))
+            else if (stats.HasHighPriority || !stats.HasInProgress)
             {
                 statusByRoom[room.Id] = "Unresolved";
             }
@@ -185,19 +265,25 @@ public class TicketsController(
         }
 
         var equipmentByRoom = rooms.ToDictionary(r => r.Id, r => _lookupCacheService.GetEquipment().Where(e => e.RoomId == r.Id).OrderBy(e => e.Name).ToList());
-        var openEquipmentIds = new HashSet<int>(openTickets.Select(t => t.EquipmentId));
 
-        var roomData = rooms.Select(r => new
+        var roomData = rooms.Select(r =>
         {
-            id = r.Id,
-            name = r.Name,
-            status = statusByRoom[r.Id],
-            hasOpenTicket = openTickets.Any(t => t.RoomId == r.Id),
-            equipment = equipmentByRoom[r.Id].Select(e => new
+            statsByRoom.TryGetValue(r.Id, out var stats);
+            var viewTicketId = stats is null
+                ? null
+                : (isStaff ? stats.LatestTicketId : stats.MyTicketId);
+
+            return new
             {
-                name = e.Name,
-                hasOpen = openEquipmentIds.Contains(e.Id)
-            }).ToList()
+                id = r.Id,
+                name = r.Name,
+                status = statusByRoom[r.Id],
+                openTicketCount = stats?.OpenTicketCount ?? 0,
+                viewTicketUrl = viewTicketId.HasValue
+                    ? Url.Action("Details", "Tickets", new { id = viewTicketId.Value })
+                    : null,
+                equipment = equipmentByRoom[r.Id].Select(e => new { name = e.Name }).ToList()
+            };
         }).ToList();
 
         ViewBag.Buildings = buildings;
@@ -207,7 +293,6 @@ public class TicketsController(
         ViewBag.Rooms = rooms;
         ViewBag.RoomStatuses = statusByRoom;
         ViewBag.EquipmentByRoom = equipmentByRoom;
-        ViewBag.OpenEquipmentIds = openEquipmentIds;
         ViewBag.RoomDataJson = System.Text.Json.JsonSerializer.Serialize(roomData);
 
         return View();
@@ -230,7 +315,7 @@ public class TicketsController(
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
 
-        if (ticket.ReporterId != user.Id && ticket.AssigneeId != user.Id && !User.IsInRole("Admin"))
+        if (!CanAccessTicket(ticket, user))
         {
             return Forbid();
         }
@@ -422,7 +507,9 @@ public class TicketsController(
 
     private bool CanAccessTicket(Ticket ticket, ApplicationUser user)
     {
-        if (User.IsInRole("Admin")) return true;
+        if (User.IsInRole("Admin")
+            || User.IsInRole("ITPersonnel")
+            || User.IsInRole("MaintenancePersonnel")) return true;
         if (ticket.ReporterId == user.Id) return true;
         if (!string.IsNullOrWhiteSpace(ticket.AssigneeId) && ticket.AssigneeId == user.Id) return true;
         return false;
@@ -477,7 +564,7 @@ public class TicketsController(
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
 
-        if (ticket.ReporterId != user.Id && !User.IsInRole("Admin"))
+        if (!CanAccessTicket(ticket, user))
         {
             return Forbid();
         }
@@ -555,6 +642,8 @@ public class TicketsController(
                 ModelState.AddModelError(nameof(model.Photos), "Only JPEG and PNG images are allowed.");
             }
         }
+
+        await ValidateLocationAsync(model);
 
         if (!ModelState.IsValid)
         {
@@ -644,6 +733,49 @@ public class TicketsController(
 
         TempData["Message"] = $"Report submitted. Tracking: {ticket.TrackingNumber}";
         return RedirectToAction("Index", "Home");
+    }
+
+    private async Task ValidateLocationAsync(TicketCreateViewModel model)
+    {
+        if (model.BuildingId <= 0 || model.FloorId <= 0 || model.RoomId <= 0 || model.EquipmentId <= 0)
+        {
+            // The range attributes already report missing IDs.
+            return;
+        }
+
+        var room = await _dbContext.Rooms
+            .AsNoTracking()
+            .Where(r => r.Id == model.RoomId && r.IsActive)
+            .Select(r => new
+            {
+                r.FloorId,
+                BuildingId = r.Floor != null ? (int?)r.Floor.BuildingId : null
+            })
+            .FirstOrDefaultAsync();
+
+        if (room is null)
+        {
+            ModelState.AddModelError(nameof(model.RoomId), "Select an active room.");
+            return;
+        }
+
+        if (room.FloorId != model.FloorId)
+        {
+            ModelState.AddModelError(nameof(model.FloorId), "The selected floor does not match the room.");
+        }
+
+        if (room.BuildingId is null || room.BuildingId != model.BuildingId)
+        {
+            ModelState.AddModelError(nameof(model.BuildingId), "The selected building does not match the room.");
+        }
+
+        var equipmentBelongsToRoom = await _dbContext.Equipment
+            .AsNoTracking()
+            .AnyAsync(e => e.Id == model.EquipmentId && e.RoomId == model.RoomId);
+        if (!equipmentBelongsToRoom)
+        {
+            ModelState.AddModelError(nameof(model.EquipmentId), "Select equipment that belongs to the selected room.");
+        }
     }
 
     private static bool IsDuplicateSubmissionToken(DbUpdateException ex)

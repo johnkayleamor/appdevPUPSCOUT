@@ -7,6 +7,7 @@
     var selectedBuildingId = (int)ViewBag.SelectedBuildingId;
     var selectedFloorId = (int)ViewBag.SelectedFloorId;
     string period = ViewBag.Period as string ?? "30";
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <h1>Heat Map</h1>
@@ -75,8 +76,11 @@
     </div>
 </div>
 
-<script>
-    const roomData = @Html.Raw(ViewBag.RoomDataJson);
+<div id="heatMapRoomData" data-room-data="@((string)ViewBag.RoomDataJson)" hidden></div>
+
+<script nonce="@cspNonce">
+    // Read the JSON from a data attribute so Razor encodes it safely.
+    const roomData = JSON.parse(document.getElementById('heatMapRoomData').dataset.roomData);
 
     document.querySelectorAll('.room-shape').forEach(shape => {
         shape.addEventListener('click', function () {

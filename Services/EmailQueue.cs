@@ -31,18 +31,18 @@ public sealed class EmailQueue : IEmailQueue
             return ValueTask.FromResult(true);
         }
 
-        var isOtp = message.Type is "EmailConfirmationOtp" or "PasswordResetOtp";
+        var isOtp = message.Type is "EmailConfirmationOtp" or "PasswordResetOtp" or "PasswordResetSuppressed";
 
         if (isOtp)
         {
-            _logger.LogWarning("Email queue is full; could not queue {Type} email to {MaskedEmail}.", message.Type, MaskEmail(message.To));
+            _logger.LogWarning("Email queue is full; could not queue {Type} email to {MaskedEmail}.", message.Type, LogMasking.MaskEmail(message.To));
             return ValueTask.FromResult(false);
         }
 
         // For non-OTP emails, drop the oldest queued message to make room.
         if (_channel.Reader.TryRead(out var dropped))
         {
-            _logger.LogWarning("Email queue is full; dropped {Type} email to {MaskedEmail} to queue {NewType}.", dropped.Type, MaskEmail(dropped.To), message.Type);
+            _logger.LogWarning("Email queue is full; dropped {Type} email to {MaskedEmail} to queue {NewType}.", dropped.Type, LogMasking.MaskEmail(dropped.To), message.Type);
         }
 
         if (_channel.Writer.TryWrite(message))
@@ -50,14 +50,7 @@ public sealed class EmailQueue : IEmailQueue
             return ValueTask.FromResult(true);
         }
 
-        _logger.LogWarning("Email queue is full; could not queue {Type} email to {MaskedEmail}.", message.Type, MaskEmail(message.To));
+        _logger.LogWarning("Email queue is full; could not queue {Type} email to {MaskedEmail}.", message.Type, LogMasking.MaskEmail(message.To));
         return ValueTask.FromResult(false);
-    }
-
-    private static string MaskEmail(string email)
-    {
-        var at = email.IndexOf('@');
-        if (at <= 1) return "***" + email.Substring(Math.Max(0, at));
-        return email[0] + "***" + email.Substring(at);
     }
 }

@@ -59,30 +59,32 @@ public class ForgotPasswordModel(
         }
 
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var (allowed, error, _) = await _otpService.CanRequestAsync(Input.Email, OtpService.PasswordReset, ip);
-        if (!allowed)
+
+        // Do the same lookup and OTP work for every email. Unknown emails are
+        // recorded too, so their rate-limit counters match known emails.
+        var user = await _userManager.FindByEmailAsync(Input.Email);
+        var (success, code, error) = await _otpService.GenerateAsync(Input.Email, OtpService.PasswordReset, ip);
+        if (!success || code is null)
         {
-            TempData["Error"] = error;
+            TempData["Error"] = error ?? "Please try again in a moment.";
             return RedirectToPage("ResetPassword", new { email = Input.Email });
         }
 
-        var user = await _userManager.FindByEmailAsync(Input.Email);
-        if (user is not null)
-        {
-            var (success, code, _) = await _otpService.GenerateAsync(Input.Email, OtpService.PasswordReset, ip);
-            if (success && code is not null)
-            {
-                var queued = await _emailQueue.EnqueueAsync(new EmailMessage(
-                    "PasswordResetOtp",
-                    Input.Email,
-                    "Reset your password",
-                    $"Your password reset code is: <b>{code}</b>. It expires in 10 minutes."));
-                if (!queued)
-                {
-                    TempData["Error"] = "Please try again in a moment.";
-                }
-            }
-        }
+        // Queue the same number of messages for every email. Unknown emails use
+        // a suppressed message so they do not receive a code.
+        var message = user is not null
+            ? new EmailMessage(
+                "PasswordResetOtp",
+                Input.Email,
+                "Reset your password",
+                $"Your password reset code is: <b>{code}</b>. It expires in 10 minutes.")
+            : new EmailMessage(
+                "PasswordResetSuppressed",
+                Input.Email,
+                "Reset your password",
+                "If an account exists for this email, a reset code was requested. If you did not request it, ignore this email.");
+
+        await _emailQueue.EnqueueAsync(message);
 
         return RedirectToPage("ResetPassword", new { email = Input.Email });
     }

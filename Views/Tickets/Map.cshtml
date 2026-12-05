@@ -6,6 +6,7 @@
     var statuses = (Dictionary<int, string>)ViewBag.RoomStatuses;
     var selectedBuildingId = (int)ViewBag.SelectedBuildingId;
     var selectedFloorId = (int)ViewBag.SelectedFloorId;
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <style>
@@ -83,14 +84,17 @@
         <p id="panelStatus"></p>
         <ul id="panelEquipment"></ul>
         <div class="d-flex gap-2 flex-wrap">
-            <a id="viewTicketBtn" class="btn btn-secondary" href="/Tickets/MyReports" style="min-height:44px;">View ticket</a>
+            <a id="viewTicketBtn" class="btn btn-secondary d-none" href="#" style="min-height:44px;">View ticket</a>
             <a id="reportBtn" class="btn btn-primary" href="/Tickets/Create" style="min-height:44px;">Report a problem</a>
         </div>
     </div>
 </div>
 
-<script>
-    const roomData = @Html.Raw(ViewBag.RoomDataJson);
+<div id="mapRoomData" data-room-data="@((string)ViewBag.RoomDataJson)" hidden></div>
+
+<script nonce="@cspNonce">
+    // Read the JSON from a data attribute so Razor encodes it safely.
+    const roomData = JSON.parse(document.getElementById('mapRoomData').dataset.roomData);
     const selectedBuildingId = @selectedBuildingId;
     const selectedFloorId = @selectedFloorId;
 
@@ -100,27 +104,37 @@
             const data = roomData.find(r => r.id === roomId);
             if (!data) return;
             document.getElementById('panelTitle').textContent = data.name;
-            document.getElementById('panelStatus').textContent = data.status;
+            const countText = data.openTicketCount > 0
+                ? ' - ' + data.openTicketCount + ' open ticket' + (data.openTicketCount === 1 ? '' : 's')
+                : '';
+            document.getElementById('panelStatus').textContent = data.status + countText;
             const ul = document.getElementById('panelEquipment');
             ul.innerHTML = '';
             data.equipment.forEach(e => {
                 const li = document.createElement('li');
-                li.textContent = e.name + (e.hasOpen ? ' (open report)' : ' (no open reports)');
+                li.textContent = e.name;
                 ul.appendChild(li);
             });
-            document.getElementById('viewTicketBtn').href = '/Tickets/MyReports';
+            const viewTicketBtn = document.getElementById('viewTicketBtn');
+            if (data.viewTicketUrl) {
+                viewTicketBtn.href = data.viewTicketUrl;
+                viewTicketBtn.classList.remove('d-none');
+            } else {
+                viewTicketBtn.removeAttribute('href');
+                viewTicketBtn.classList.add('d-none');
+            }
             document.getElementById('reportBtn').href = '/Tickets/Create?buildingId=' + selectedBuildingId + '&floorId=' + selectedFloorId + '&roomId=' + roomId + '&source=Map';
 
             const panel = document.getElementById('roomPanel');
             panel.style.display = 'block';
             requestAnimationFrame(() => panel.classList.add('open'));
         });
+    });
 
-        document.getElementById('closePanel').addEventListener('click', function () {
-            const panel = document.getElementById('roomPanel');
-            panel.classList.remove('open');
-            setTimeout(() => { panel.style.display = 'none'; }, 250);
-        });
+    document.getElementById('closePanel').addEventListener('click', function () {
+        const panel = document.getElementById('roomPanel');
+        panel.classList.remove('open');
+        setTimeout(() => { panel.style.display = 'none'; }, 250);
     });
 
     const mapContainer = document.getElementById('mapContainer');

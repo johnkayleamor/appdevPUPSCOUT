@@ -1,12 +1,15 @@
 ﻿@inject appdevPUPSCOUT.Data.ApplicationDbContext DbContext
 @using System.Security.Claims
+@{
+    var cspNonce = Context.Items["CspNonce"] as string;
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - appdevPUPSCOUT</title>
-    <script type="importmap"></script>
+    <script type="importmap" nonce="@cspNonce"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/appdevPUPSCOUT.styles.css" asp-append-version="true" />

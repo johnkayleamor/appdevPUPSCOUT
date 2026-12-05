@@ -39,7 +39,13 @@
         {
             <tr>
                 <td>@user.Email</td>
-                <td>@string.Join(", ", user.Roles)</td>
+                <td>
+                    @user.SelectedRole
+                    @if (user.Roles.Count > 1)
+                    {
+                        <span class="badge bg-warning text-dark">multiple roles</span>
+                    }
+                </td>
                 <td>
                     @if (user.IsDeactivated)
                     {

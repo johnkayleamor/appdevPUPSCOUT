@@ -11,12 +11,28 @@ public sealed class EmailSenderBackgroundService(IServiceScopeFactory scopeFacto
     private readonly IEmailQueue _queue = queue;
     private readonly ILogger<EmailSenderBackgroundService> _logger = logger;
 
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        // No more messages will be queued after this point.
+        _queue.Complete();
+
+        // Wait for the queue to drain, but do not block shutdown forever.
+        using var drainTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        drainTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+        await base.StopAsync(drainTimeout.Token);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
             await foreach (var message in _queue.Reader.ReadAllAsync(stoppingToken))
             {
+                if (message.Type == "PasswordResetSuppressed")
+                {
+                    continue;
+                }
+
                 await SendWithRetryAsync(message, stoppingToken);
             }
         }
@@ -40,21 +56,16 @@ public sealed class EmailSenderBackgroundService(IServiceScopeFactory scopeFacto
                 await sender.SendEmailAsync(message.To, message.Subject, message.Body);
                 return;
             }
-            catch (Exception ex)
+            catch when (attempt < 3)
             {
-                _logger.LogError(ex, "Email send failed (type {Type}, to {MaskedEmail}), attempt {Attempt}/3.", message.Type, MaskEmail(message.To), attempt);
-                if (attempt < 3)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken == CancellationToken.None ? CancellationToken.None : cancellationToken);
-                }
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken == CancellationToken.None ? CancellationToken.None : cancellationToken);
+            }
+            catch
+            {
+                // Log once after the last attempt. Never log the body or OTP.
+                _logger.LogError("Email send failed after 3 attempts (type {Type}, to {MaskedEmail}).", message.Type, LogMasking.MaskEmail(message.To));
+                return;
             }
         }
-    }
-
-    private static string MaskEmail(string email)
-    {
-        var at = email.IndexOf('@');
-        if (at <= 1) return "***" + email.Substring(Math.Max(0, at));
-        return email[0] + "***" + email.Substring(at);
     }
 }

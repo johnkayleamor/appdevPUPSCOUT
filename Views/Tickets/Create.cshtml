@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Submit Report";
+    var cspNonce = Context.Items["CspNonce"] as string;
 }
 
 <h1>Submit Report</h1>
@@ -70,7 +71,8 @@
     </div>
     <div id="similarWarning" class="alert alert-warning d-none">
         A similar open report exists for this room and equipment:
-        <a id="similarLink" href="#" target="_blank">View ticket</a>.
+        <span id="similarSummary"></span>
+        <a id="similarLink" href="#" target="_blank" class="d-none">View ticket</a>.
         You can still submit a new report.
     </div>
 
@@ -91,7 +93,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@cspNonce">
         (function () {
             const form = document.getElementById('createReportForm');
             const button = document.getElementById('submitReportButton');
@@ -121,7 +123,7 @@
             });
         })();
     </script>
-    <script>
+    <script nonce="@cspNonce">
         (function () {
             const input = document.querySelector('input[name="Photos"]');
             if (!input) return;
@@ -168,7 +170,7 @@
             });
         })();
     </script>
-    <script>
+    <script nonce="@cspNonce">
         (function () {
             const building = document.getElementById('BuildingId');
             const floor = document.getElementById('FloorId');
@@ -230,16 +232,26 @@
 
             async function checkSimilar() {
                 const warning = document.getElementById('similarWarning');
+                const summary = document.getElementById('similarSummary');
                 const link = document.getElementById('similarLink');
                 const rId = room.value;
                 const eId = equipment.value;
                 warning.classList.add('d-none');
+                link.classList.add('d-none');
+                summary.textContent = '';
                 if (!rId || rId === '0' || !eId || eId === '0') return;
                 const res = await fetch('/Tickets/GetOpenTickets?roomId=' + encodeURIComponent(rId) + '&equipmentId=' + encodeURIComponent(eId));
                 const data = await res.json();
                 if (data && data.length) {
-                    link.href = '/Tickets/Details/' + data[0].id;
-                    link.textContent = data[0].trackingNumber + ' (' + data[0].status + ')';
+                    const ticket = data[0];
+                    const createdAt = new Date(ticket.createdAt).toLocaleString();
+                    summary.textContent = ticket.trackingNumber + ' (' + ticket.status + ', ' + createdAt + '). ';
+
+                    // Only the reporter, assigned staff, or an admin may open it.
+                    if (ticket.canView && ticket.url) {
+                        link.href = ticket.url;
+                        link.classList.remove('d-none');
+                    }
                     warning.classList.remove('d-none');
                 }
             }

@@ -89,46 +89,37 @@ public class RegisterModel(
             if (string.IsNullOrWhiteSpace(Input.Code))
             {
                 var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-                var (allowed, rateError, _) = await _otpService.CanRequestAsync(Input.Email, OtpService.EmailConfirmation, ip);
-                if (!allowed)
+
+                // Always record the request and do the same work, whether the
+                // email is registered or not. This keeps rate limits equal.
+                var existingUser = await _userManager.FindByEmailAsync(Input.Email);
+                var (success, code, error) = await _otpService.GenerateAsync(Input.Email, OtpService.EmailConfirmation, ip);
+                if (!success || code is null)
                 {
                     CodeSent = true;
-                    ModelState.AddModelError(string.Empty, rateError!);
+                    ModelState.AddModelError(string.Empty, error ?? "Please try again in a moment.");
                     return Page();
                 }
 
-                var existingUser = await _userManager.FindByEmailAsync(Input.Email);
-                if (existingUser is not null)
-                {
-                    await _emailQueue.EnqueueAsync(new EmailMessage(
+                // Existing accounts get an informational email; new accounts get
+                // the code. The page message stays the same for both.
+                var message = existingUser is not null
+                    ? new EmailMessage(
                         "AccountAlreadyExists",
                         Input.Email,
                         "Account already exists",
-                        "An account with this email already exists. If this was not you, please contact support."));
-                }
-                else
+                        "An account with this email already exists. If this was not you, please contact support.")
+                    : new EmailMessage(
+                        "EmailConfirmationOtp",
+                        Input.Email,
+                        "Confirm your email",
+                        $"Your verification code is: <b>{code}</b>. It expires in 10 minutes.");
+
+                if (!await _emailQueue.EnqueueAsync(message))
                 {
-                    var (success, code, error) = await _otpService.GenerateAsync(Input.Email, OtpService.EmailConfirmation, ip);
-                    if (success && code is not null)
-                    {
-                        var queued = await _emailQueue.EnqueueAsync(new EmailMessage(
-                            "EmailConfirmationOtp",
-                            Input.Email,
-                            "Confirm your email",
-                            $"Your verification code is: <b>{code}</b>. It expires in 10 minutes."));
-                        if (!queued)
-                        {
-                            CodeSent = true;
-                            ModelState.AddModelError(string.Empty, "Please try again in a moment.");
-                            return Page();
-                        }
-                    }
-                    else if (!string.IsNullOrWhiteSpace(error))
-                    {
-                        CodeSent = true;
-                        ModelState.AddModelError(string.Empty, error);
-                        return Page();
-                    }
+                    CodeSent = true;
+                    ModelState.AddModelError(string.Empty, "Please try again in a moment.");
+                    return Page();
                 }
 
                 CodeSent = true;
@@ -154,7 +145,8 @@ public class RegisterModel(
                     await _roleManager.CreateAsync(new IdentityRole(Input.Role));
                 }
 
-                await _userManager.AddToRoleAsync(user, Input.Role);
+                // New accounts get exactly one role.
+                await RoleAssignment.SetSingleRoleAsync(_userManager, user, Input.Role);
 
                 await _signInManager.SignInAsync(user, isPersistent: false);
                 return LocalRedirect(returnUrl);
