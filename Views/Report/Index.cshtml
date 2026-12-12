@@ -1,0 +1,138 @@
+
+@{
+    ViewData["Title"] = "Submit an Incident Report";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/incident-report.css" asp-append-version="true" />
+}
+
+<div class="page-header">
+    <div class="page-title">
+        <h1>Submit an Incident Report</h1>
+        <p>Provide accurate campus location and equipment details so PUP technical teams can respond promptly.</p>
+    </div>
+    <!-- Placeholder link for Dashboard (link later) -->
+    <a href="#dashboard" class="btn-back" id="backToDashboardBtn">
+        <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+    </a>
+</div>
+
+<div class="form-card">
+    <form id="incidentReportForm" asp-controller="Report" asp-action="Index" method="post" novalidate>
+        <div class="form-grid">
+            <div>
+                <span class="section-label">1. Report Category <span class="req">*</span></span>
+                <input type="hidden" id="ReportCategory" name="ReportCategory" required />
+
+               <div class="category-grid" id="categoryGroup">
+    <div class="category-card" data-value="Hardware/IT Equipment">
+        <div class="category-info">
+            <h4>Hardware / IT Equipment</h4>
+            <p>I/O devices, computer &amp; monitor</p>
+        </div>
+        <img src="~/images/hardware.svg" alt="Hardware/IT Equipment icon" class="category-img" asp-append-version="true" />
+    </div>
+
+    <div class="category-card" data-value="Software">
+        <div class="category-info">
+            <h4>Software</h4>
+            <p>Web browsers &amp; OS</p>
+        </div>
+        <img src="~/images/software.svg" alt="Software icon" class="category-img" asp-append-version="true" />
+    </div>
+
+    <div class="category-card" data-value="Facility / Maintenance">
+        <div class="category-info">
+            <h4>Facility / Maintenance</h4>
+            <p>Lights, chairs &amp; plumbing</p>
+        </div>
+        <img src="~/images/facility.svg" alt="Facility / Maintenance icon" class="category-img" asp-append-version="true" />
+    </div>
+</div>
+
+<div id="categoryError" class="error-msg category-error">
+    Please select a report category.
+</div>
+
+                <span class="section-label">2. Campus Location</span>
+
+                <div class="form-group">
+                    <label class="form-label" for="Building">Building <span class="req">*</span></label>
+                    <select id="Building" name="Building" class="form-control" required>
+                        <option value="" disabled selected>Select Campus Building</option>
+                        <option value="South Wing Building">South Wing Building</option>
+                    </select>
+                    <div id="buildingError" class="error-msg">Please select a building.</div>
+                </div>
+
+                <div class="location-row">
+                    <div class="form-group">
+                        <label class="form-label" for="Floor">Floor <span class="req">*</span></label>
+                        <select id="Floor" name="Floor" class="form-control" required>
+                            <option value="" disabled selected>Select Floor</option>
+                        </select>
+                        <div id="floorError" class="error-msg">Please select a floor.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="Room">Room / Specific Location <span class="req">*</span></label>
+                        <select id="Room" name="Room" class="form-control" required>
+                            <option value="" disabled selected>Select Room</option>
+                        </select>
+                        <div id="roomError" class="error-msg">Please select a room.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <span class="section-label">3. Equipment / Facility Item <span class="req">*</span></span>
+                <input type="hidden" id="EquipmentItem" name="EquipmentItem" required />
+
+                <div class="pills-container" id="equipmentGroup">
+                    <button type="button" class="item-pill" data-value="Computer">Computer</button>
+                    <button type="button" class="item-pill" data-value="Projector">Projector</button>
+                    <button type="button" class="item-pill" data-value="Printer">Printer</button>
+                    <button type="button" class="item-pill" data-value="Monitor">Monitor</button>
+                    <button type="button" class="item-pill" data-value="Lighting">Lighting</button>
+                    <button type="button" class="item-pill" data-value="Electrical Outlet">Electrical Outlet</button>
+                    <button type="button" class="item-pill" data-value="Chairs and Tables">Chairs and Tables</button>
+                    <button type="button" class="item-pill" data-value="Doors and Windows">Doors and Windows</button>
+                    <button type="button" class="item-pill" data-value="Ceiling">Ceiling</button>
+                    <button type="button" class="item-pill" data-value="Plumbing">Plumbing</button>
+                    <button type="button" class="item-pill" data-value="Other">Other</button>
+                </div>
+                <div id="equipmentError" class="error-msg equipment-error">
+                    Please select an equipment or facility item.
+                </div>
+
+                <span class="section-label">4. Problem Details</span>
+
+                <div class="form-group">
+                    <label class="form-label" for="ProblemTitle">Problem Title <span class="req">*</span></label>
+                    <input type="text" id="ProblemTitle" name="ProblemTitle" class="form-control"
+                           placeholder="Summarize the issue (e.g., Projector HDMI port not working in B201)" required />
+                    <div id="titleError" class="error-msg">Problem title is required.</div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="ProblemDescription">Problem Description <span class="req">*</span></label>
+                    <textarea id="ProblemDescription" name="ProblemDescription" class="form-control"
+                              placeholder="Describe what happened, asset tag number (if visible), and any safety hazards..." required></textarea>
+                    <div id="descError" class="error-msg">Problem description is required.</div>
+                </div>
+
+                <div class="form-footer">
+                    <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
+                    <button type="submit" class="btn-submit">
+                        <i class="fa-regular fa-paper-plane"></i> Submit Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/incident-report.js" asp-append-version="true"></script>
+}

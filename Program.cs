@@ -23,26 +23,9 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
-var emailMode = builder.Configuration["Email:Mode"] ?? "Simulated";
-if (string.Equals(emailMode, "Smtp", StringComparison.OrdinalIgnoreCase))
-{
-    builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, appdevPUPSCOUT.Services.SmtpEmailSender>();
-    builder.Services.AddTransient<appdevPUPSCOUT.Services.IAppEmailService, appdevPUPSCOUT.Services.SmtpEmailSender>();
-}
-else
-{
-    builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, appdevPUPSCOUT.Services.SimulatedEmailSender>();
-    builder.Services.AddTransient<appdevPUPSCOUT.Services.IAppEmailService, appdevPUPSCOUT.Services.SimulatedEmailSender>();
-}
+builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, appdevPUPSCOUT.Services.EmailSender>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.OtpService>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.TrackingNumberGenerator>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.TicketWorkflowService>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.RoutingService>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.PriorityService>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.AuditService>();
-builder.Services.AddScoped<appdevPUPSCOUT.Services.NotificationService>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.SuspensionCleanupService>();
-builder.Services.AddHostedService<appdevPUPSCOUT.Services.AutoClosePendingVerificationService>();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -56,9 +39,9 @@ builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("ReportSubmission", context =>
     {
-        var key = context.User.Identity?.IsAuthenticated == true
-            ? context.User.Identity?.Name ?? "authenticated"
-            : context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+var key = context.User.Identity?.IsAuthenticated == true
+    ? context.User.Identity?.Name ?? "authenticated"
+    : context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
 
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
@@ -140,7 +123,6 @@ using (var scope = app.Services.CreateScope())
     }
 
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    db.Database.Migrate();
     if (!db.Rooms.Any())
     {
         var building = new Building { Name = "Main Building" };
