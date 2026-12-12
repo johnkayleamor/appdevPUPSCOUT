@@ -1,5 +1,4 @@
-// Client-side validation for the Create Account page.
-// The same rules are enforced on the server in Register.cshtml.cs.
+
 (function () {
     "use strict";
 
@@ -48,7 +47,7 @@
         var error = group.querySelector(".field-error");
         if (error) error.textContent = message;
 
-        // The role is a hidden input, so the visible box gets the red border.
+    
         var box = name === "Role"
             ? group.querySelector(".custom-select-trigger")
             : input;
@@ -66,7 +65,7 @@
         });
     });
 
-    // Re-check the role after a choice is made in the dropdown.
+   
     document.querySelectorAll(".custom-option").forEach(function (opt) {
         opt.addEventListener("click", function () { check("Role"); });
     });

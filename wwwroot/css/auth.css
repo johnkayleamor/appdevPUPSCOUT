@@ -12,7 +12,7 @@ background-color: #FAF6F0;
 overflow-x: hidden;
 }
 
-/* Smooth cross-page navigation & card entrance */
+
 @view-transition {
 navigation: auto;
 }
@@ -262,7 +262,7 @@ transition: background-color 0.2s;
 background-color: #5E0000;
 }
 
-/* ---------- Validation messages ---------- */
+
 .field-error {
 display: block;
 margin-top: 4px;
@@ -289,7 +289,7 @@ color: #B42318;
 list-style: none;
 }
 
-/* Responsive Mobile Layout */
+
 @media (max-width: 768px) {
 body {
 flex-direction: column;
