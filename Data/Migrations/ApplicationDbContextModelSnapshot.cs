@@ -15,7 +15,7 @@ namespace appdevPUPSCOUT.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
@@ -622,29 +622,6 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.ToTable("TicketNotes");
                 });
 
-            modelBuilder.Entity("appdevPUPSCOUT.Models.TicketPhoto", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("FilePath")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("TicketId")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TicketId");
-
-                    b.ToTable("TicketPhotos");
-                });
-
             modelBuilder.Entity("appdevPUPSCOUT.Models.TicketStatusHistory", b =>
                 {
                     b.Property<int>("Id")
@@ -846,17 +823,6 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Navigation("Ticket");
                 });
 
-            modelBuilder.Entity("appdevPUPSCOUT.Models.TicketPhoto", b =>
-                {
-                    b.HasOne("appdevPUPSCOUT.Models.Ticket", "Ticket")
-                        .WithMany("Photos")
-                        .HasForeignKey("TicketId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Ticket");
-                });
-
             modelBuilder.Entity("appdevPUPSCOUT.Models.TicketStatusHistory", b =>
                 {
                     b.HasOne("appdevPUPSCOUT.Models.ApplicationUser", "ChangedBy")
@@ -895,8 +861,6 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Navigation("Comments");
 
                     b.Navigation("Notes");
-
-                    b.Navigation("Photos");
 
                     b.Navigation("StatusHistory");
                 });

@@ -104,53 +104,6 @@ public class AccessControlTests
     }
 
     [Fact]
-    public async Task Photo_UnrelatedUserGetsNotFoundEvenWithAnotherPhotoId()
-    {
-        await using var db = new TestDb();
-        var data = await SeedAsync(db);
-        var root = Path.Combine(Path.GetTempPath(), "pupscout-tests", Guid.NewGuid().ToString("N"));
-        var uploadDir = Path.Combine(root, "uploads", "tickets", "1");
-        Directory.CreateDirectory(uploadDir);
-        var filePath = Path.Combine(uploadDir, "test.jpg");
-        await File.WriteAllBytesAsync(filePath, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46 });
-
-        try
-        {
-            db.Environment.ContentRootPath = root;
-            var photo = new TicketPhoto
-            {
-                TicketId = data.Ticket.Id,
-                FilePath = "uploads/tickets/1/test.jpg",
-                CreatedAt = DateTime.UtcNow
-            };
-            var otherPhoto = new TicketPhoto
-            {
-                TicketId = data.OtherTicket.Id,
-                FilePath = "uploads/tickets/1/test.jpg",
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Db.TicketPhotos.AddRange(photo, otherPhoto);
-            await db.Db.SaveChangesAsync();
-
-            var unrelatedController = db.CreateTicketsController(data.Unrelated, "Student");
-            Assert.IsType<NotFoundResult>(await unrelatedController.Photo(photo.Id));
-            Assert.IsType<NotFoundResult>(await unrelatedController.Photo(otherPhoto.Id));
-
-            var reporterController = db.CreateTicketsController(data.Reporter, "Student");
-            var fileResult = Assert.IsType<PhysicalFileResult>(await reporterController.Photo(photo.Id));
-            Assert.Equal(filePath, fileResult.FileName);
-            Assert.Equal("image/jpeg", fileResult.ContentType);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
     public async Task Notifications_OnlyOwnerSeesAndMarksOwnNotifications()
     {
         await using var db = new TestDb();

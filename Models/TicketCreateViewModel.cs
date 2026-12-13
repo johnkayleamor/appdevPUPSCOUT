@@ -27,8 +27,6 @@ public class TicketCreateViewModel
     [StringLength(2000, MinimumLength = 10)]
     public string Description { get; set; } = string.Empty;
 
-    public IFormFile? Image { get; set; }
-    public List<IFormFile>? Photos { get; set; }
     public string Source { get; set; } = "List";
 
     // Hidden one-time token used to ignore duplicate submits.

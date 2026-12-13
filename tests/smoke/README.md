@@ -13,8 +13,8 @@ against `app.db`.
 - `emails.txt`, logs, and temporary databases stay in the temp directory.
 - Account emails, passwords, and the source DB path come from environment
   variables. The script contains no credentials or email addresses.
-- The app runs with `ASPNETCORE_ENVIRONMENT=Smoke`, so Development seeding and
-  the legacy uploads copy do not run.
+- The app runs with `ASPNETCORE_ENVIRONMENT=Smoke`, so Development seeding does
+  not run.
 
 ## Prerequisites
 
@@ -61,7 +61,8 @@ python tests/smoke/smoke.py
 - Registration and password reset for known vs unknown emails: status, redirect,
   stable headers, normalized body, and timing.
 - Ticket creation rejects equipment from another room, inactive rooms, and
-  missing IDs.
+  missing IDs, and ignores posted file fields.
+- The old `/Tickets/Photo/{id}` URL returns 404.
 - Invalid role and missing-user role changes are blocked and audited.
 - Automatic and manual priority changes are audited.
 - The source database hash is unchanged after the run.

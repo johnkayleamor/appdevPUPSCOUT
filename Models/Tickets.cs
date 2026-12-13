@@ -29,7 +29,6 @@ public class Ticket
     public TicketClosureType ClosureType { get; set; } = TicketClosureType.None;
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public TicketClosureType ClosedBy { get => ClosureType; set => ClosureType = value; }
-    public List<TicketPhoto> Photos { get; set; } = new();
     public List<TicketNote> Notes { get; set; } = new();
     public List<TicketComment> Comments { get; set; } = new();
     public List<TicketStatusHistory> StatusHistory { get; set; } = new();

@@ -31,21 +31,6 @@
     <dd class="col-sm-9">@Model.CreatedAt.ToString("u")</dd>
 </dl>
 
-<h2>Photos</h2>
-@if (Model.Photos is null || !Model.Photos.Any())
-{
-    <p>No photos attached.</p>
-}
-else
-{
-    <div class="d-flex flex-wrap gap-2">
-        @foreach (var photo in Model.Photos)
-        {
-            <img src="@Url.Action("Photo", "Tickets", new { id = photo.Id })" alt="Ticket photo" style="max-width:240px; max-height:240px;" class="img-thumbnail" />
-        }
-    </div>
-}
-
 <h2>Status Timeline</h2>
 @if (Model.StatusHistory is null || !Model.StatusHistory.Any())
 {

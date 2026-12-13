@@ -154,13 +154,12 @@ if (allowedEmailDomains.Length == 0)
     throw new InvalidOperationException("Registration:AllowedEmailDomains is required and must contain at least one domain.");
 }
 
-// Allow a full report with up to 5 photos at 5 MB each, plus a little overhead.
-const long maxReportSize = 30 * 1024 * 1024;
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = maxReportSize);
+// Reports are text-only, so keep request bodies small.
+const long maxFormSize = 1024 * 1024;
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = maxFormSize);
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
-    options.MultipartBodyLengthLimit = maxReportSize;
-    options.ValueCountLimit = 1024;
+    options.MultipartBodyLengthLimit = maxFormSize;
 });
 
 var app = builder.Build();
@@ -210,7 +209,7 @@ app.Use(async (context, next) =>
         "default-src 'self'",
         $"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
+        "img-src 'self' data:",
         "font-src 'self'",
         "connect-src 'self'",
         "object-src 'none'",
@@ -290,7 +289,7 @@ app.Use(async (context, next) =>
 
 app.UseAuthorization();
 
-// Turn oversized uploads into a readable message instead of a connection drop.
+// Turn oversized requests into a readable message instead of a connection drop.
 app.Use(async (context, next) =>
 {
     try
@@ -303,7 +302,7 @@ app.Use(async (context, next) =>
         {
             context.Response.StatusCode = StatusCodes.Status413RequestEntityTooLarge;
             context.Response.ContentType = "text/plain";
-            await context.Response.WriteAsync("The report is too large. Please upload at most 5 photos of 5 MB each.");
+            await context.Response.WriteAsync("The form is too large.");
         }
     }
 });
@@ -404,28 +403,6 @@ using (var scope = app.Services.CreateScope())
             {
                 app.Logger.LogWarning("Bootstrap:AdminEmail {MaskedEmail} was not found; no account was created or promoted.", appdevPUPSCOUT.Services.LogMasking.MaskEmail(bootstrapEmail));
             }
-        }
-    }
-
-    // One-time safe copy of legacy photos from wwwroot/uploads to the new
-    // non-public uploads folder. Old files are left in place.
-    if (app.Environment.IsDevelopment())
-    {
-        var oldUploads = Path.Combine(app.Environment.WebRootPath, "uploads");
-        var newUploads = Path.Combine(app.Environment.ContentRootPath, "uploads");
-        if (Directory.Exists(oldUploads))
-        {
-            foreach (var oldFile in Directory.GetFiles(oldUploads, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(oldUploads, oldFile);
-                var newFile = Path.Combine(newUploads, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(newFile)!);
-                if (!File.Exists(newFile))
-                {
-                    File.Copy(oldFile, newFile);
-                }
-            }
-            app.Logger.LogInformation("Copied legacy uploads from wwwroot/uploads to uploads. Old files were left in place.");
         }
     }
 

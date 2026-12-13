@@ -89,6 +89,15 @@ def sqlite_query(db_path: Path, sql: str, params: tuple = ()) -> list[dict]:
         return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
 
+def table_exists(db_path: Path, table: str) -> bool:
+    rows = sqlite_query(
+        db_path,
+        "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name=?",
+        (table,),
+    )
+    return rows[0]["n"] > 0
+
+
 def sqlite_execute(db_path: Path, sql: str, params: tuple = ()) -> None:
     with sqlite3.connect(str(db_path)) as conn:
         conn.execute(sql, params)
@@ -214,6 +223,37 @@ class Session:
             path,
             body=body,
             extra_headers={"Content-Type": "application/x-www-form-urlencoded"},
+            follow=follow,
+        )
+
+    def post_multipart(
+        self,
+        path: str,
+        fields: dict[str, str],
+        files: list[tuple[str, str, bytes, str]],
+        follow: bool = False,
+    ) -> Response:
+        boundary = "----pupscout-" + uuid.uuid4().hex
+        chunks: list[bytes] = []
+        for name, value in fields.items():
+            chunks.append(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8")
+            )
+        for name, filename, content, content_type in files:
+            chunks.append(
+                (
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                    f"Content-Type: {content_type}\r\n\r\n"
+                ).encode("utf-8")
+            )
+            chunks.append(content)
+            chunks.append(b"\r\n")
+        chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+        return self.request(
+            "POST",
+            path,
+            body=b"".join(chunks),
+            extra_headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
             follow=follow,
         )
 
@@ -687,6 +727,12 @@ def main() -> int:
                 f"GET /Tickets/Create -> {after_login.status} {after_login.header('location')}",
             )
 
+        photo_url = main_session.get("/Tickets/Photo/1", follow=False)
+        if photo_url.status == 404:
+            add("L5 old photo URL is gone", "PASS", "GET /Tickets/Photo/1 -> 404")
+        else:
+            add("L5 old photo URL is gone", "FAIL", f"GET /Tickets/Photo/1 -> {photo_url.status}")
+
         sqlite_execute(main_db, "UPDATE AspNetUsers SET LockoutEnd=? WHERE Id=?", (utc_text(-60), student["Id"]))
         policy_check = main_session.get("/Tickets/Create", follow=False)
         if policy_check.status == 200 and "/Identity/Account/Suspended" not in policy_check.url:
@@ -701,6 +747,41 @@ def main() -> int:
         ticket_count_before = sqlite_query(
             main_db, "SELECT COUNT(*) AS n FROM Tickets WHERE ReporterId=?", (student["Id"],)
         )[0]["n"]
+
+        photo_table_present = table_exists(main_db, "TicketPhotos")
+        photo_rows_before = (
+            sqlite_query(main_db, "SELECT COUNT(*) AS n FROM TicketPhotos")[0]["n"]
+            if photo_table_present
+            else 0
+        )
+        token = get_token(main_session, "/Tickets/Create")
+        multipart_response = main_session.post_multipart(
+            "/Tickets/Create",
+            ticket_form(room_a, room_b["equipment_id"], uuid.uuid4().hex, token),
+            [("Photos", "ignored.jpg", b"\xff\xd8\xff\xe0\x00\x10JFIF", "image/jpeg")],
+            follow=False,
+        )
+        photo_rows_after = (
+            sqlite_query(main_db, "SELECT COUNT(*) AS n FROM TicketPhotos")[0]["n"]
+            if photo_table_present
+            else 0
+        )
+        file_rejected = (
+            multipart_response.status == 200
+            and "Select equipment that belongs to the selected room." in multipart_response.text
+        )
+        if file_rejected and photo_rows_after == photo_rows_before:
+            add(
+                "L1 file field is ignored and rejected",
+                "PASS",
+                f"multipart POST -> {multipart_response.status}; photo rows unchanged ({photo_rows_before})",
+            )
+        else:
+            add(
+                "L1 file field is ignored and rejected",
+                "FAIL",
+                f"multipart POST -> {multipart_response.status}; photo rows {photo_rows_before}->{photo_rows_after}",
+            )
 
         invalid_cases = [
             (

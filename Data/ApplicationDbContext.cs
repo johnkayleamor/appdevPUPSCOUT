@@ -11,7 +11,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<Equipment> Equipment => Set<Equipment>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
-    public DbSet<TicketPhoto> TicketPhotos => Set<TicketPhoto>();
     public DbSet<TicketNote> TicketNotes => Set<TicketNote>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
     public DbSet<TicketStatusHistory> TicketStatusHistories => Set<TicketStatusHistory>();
@@ -41,8 +40,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<ReportSubmissionToken>().HasIndex(t => new { t.UserId, t.Token }).IsUnique();
 
-        builder.Entity<TicketPhoto>().HasOne(p => p.Ticket).WithMany(t => t.Photos)
-            .HasForeignKey(p => p.TicketId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<TicketNote>().HasOne(n => n.Ticket).WithMany(t => t.Notes)
             .HasForeignKey(n => n.TicketId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<TicketNote>().HasOne(n => n.Author).WithMany()

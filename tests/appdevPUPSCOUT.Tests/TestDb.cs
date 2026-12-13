@@ -178,7 +178,6 @@ public sealed class TestDb : IAsyncDisposable
         var controller = new TicketsController(
             Db,
             UserManager,
-            Environment,
             Workflow,
             new TestEmailSender(),
             AuditService,
