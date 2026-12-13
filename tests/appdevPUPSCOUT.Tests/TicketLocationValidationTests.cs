@@ -47,7 +47,7 @@ public class TicketLocationValidationTests
         var second = await db.CreateRoomAsync("Room B", "Equipment B");
         var controller = db.CreateTicketsController(reporter, "Student");
 
-        var result = await controller.GetOpenTickets(first.Room.Id, second.Equipment.Id);
+        var result = await controller.GetOpenTickets(first.Room.Id, second.Equipment.Id, null);
 
         Assert.IsType<BadRequestResult>(result);
     }

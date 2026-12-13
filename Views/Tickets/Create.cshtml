@@ -58,16 +58,24 @@
         <div id="RoomList" class="d-flex flex-wrap gap-2"></div>
     </div>
 
+    <input type="hidden" asp-for="IsOtherEquipment" id="IsOtherEquipment" />
     <div class="mb-3">
         <label asp-for="EquipmentId" class="form-label">Equipment</label>
         <select asp-for="EquipmentId" class="form-select" id="EquipmentId">
-            <option value="0">Select equipment</option>
+            <option value="">Select equipment</option>
             @foreach (var eq in (List<appdevPUPSCOUT.Models.Equipment>)ViewBag.Equipment)
             {
                 <option value="@eq.Id" data-room="@eq.RoomId" selected="@(eq.Id == Model.EquipmentId)">@eq.Room?.Floor?.Building?.Name - @eq.Room?.Floor?.Name - @eq.Room?.Name - @eq.Name</option>
             }
+            <option value="0" data-other="true" selected="@(Model.IsOtherEquipment ? "selected" : null)">Other (specify)</option>
         </select>
         <span asp-validation-for="EquipmentId" class="text-danger"></span>
+    </div>
+    <div class="mb-3 d-none" id="otherEquipmentGroup">
+        <label asp-for="OtherEquipmentName" class="form-label">Other equipment name</label>
+        <input asp-for="OtherEquipmentName" class="form-control" maxlength="60" autocomplete="off" />
+        <div class="form-text">3 to 60 characters: letters, numbers, spaces, and common punctuation.</div>
+        <span asp-validation-for="OtherEquipmentName" class="text-danger"></span>
     </div>
     <div id="similarWarning" class="alert alert-warning d-none">
         A similar open report exists for this room and equipment:
@@ -124,6 +132,19 @@
             const room = document.getElementById('RoomId');
             const equipment = document.getElementById('EquipmentId');
             const roomList = document.getElementById('RoomList');
+            const otherEquipmentGroup = document.getElementById('otherEquipmentGroup');
+            const otherEquipmentName = document.getElementById('OtherEquipmentName');
+            const isOtherEquipment = document.getElementById('IsOtherEquipment');
+            let similarTimer = null;
+
+            function syncEquipmentMode() {
+                const selected = equipment.options[equipment.selectedIndex];
+                const isOther = equipment.value === '0' && selected && selected.dataset.other === 'true';
+                isOtherEquipment.value = isOther ? 'true' : 'false';
+                otherEquipmentGroup.classList.toggle('d-none', !isOther);
+                otherEquipmentName.required = isOther;
+                return isOther;
+            }
 
             async function loadFloors(selectedId) {
                 const bId = building.value;
@@ -163,10 +184,14 @@
                 });
             }
 
-            async function loadEquipment(selectedId) {
+            async function loadEquipment(selectedId, preserveOtherName) {
                 const rId = room.value;
-                equipment.innerHTML = '<option value="0">Select equipment</option>';
-                if (!rId || rId === '0') return;
+                equipment.innerHTML = '<option value="">Select equipment</option>';
+                if (!preserveOtherName) otherEquipmentName.value = '';
+                if (!rId || rId === '0') {
+                    syncEquipmentMode();
+                    return;
+                }
                 const res = await fetch('/Tickets/GetEquipment?roomId=' + encodeURIComponent(rId));
                 const data = await res.json();
                 data.forEach(e => {
@@ -174,6 +199,10 @@
                     if (String(e.id) === String(selectedId)) opt.selected = true;
                     equipment.add(opt);
                 });
+                const otherOption = new Option('Other (specify)', '0');
+                otherOption.dataset.other = 'true';
+                equipment.add(otherOption);
+                syncEquipmentMode();
                 await checkSimilar();
             }
 
@@ -182,12 +211,25 @@
                 const summary = document.getElementById('similarSummary');
                 const link = document.getElementById('similarLink');
                 const rId = room.value;
-                const eId = equipment.value;
+                const isOther = syncEquipmentMode();
                 warning.classList.add('d-none');
                 link.classList.add('d-none');
                 summary.textContent = '';
-                if (!rId || rId === '0' || !eId || eId === '0') return;
-                const res = await fetch('/Tickets/GetOpenTickets?roomId=' + encodeURIComponent(rId) + '&equipmentId=' + encodeURIComponent(eId));
+                if (!rId || rId === '0') return;
+
+                const params = new URLSearchParams({ roomId: rId });
+                if (isOther) {
+                    const other = otherEquipmentName.value.trim();
+                    if (other.length < 3) return;
+                    params.set('otherName', other);
+                } else {
+                    const eId = equipment.value;
+                    if (!eId) return;
+                    params.set('equipmentId', eId);
+                }
+
+                const res = await fetch('/Tickets/GetOpenTickets?' + params.toString());
+                if (!res.ok) return;
                 const data = await res.json();
                 if (data && data.length) {
                     const ticket = data[0];
@@ -206,24 +248,37 @@
             building.addEventListener('change', async function () {
                 await loadFloors(0);
                 await loadRooms(0);
-                await loadEquipment(0);
+                await loadEquipment(0, false);
             });
             floor.addEventListener('change', async function () {
                 await loadRooms(0);
-                await loadEquipment(0);
+                await loadEquipment(0, false);
             });
             room.addEventListener('change', async function () {
-                await loadEquipment(0);
+                await loadEquipment(0, false);
             });
-            equipment.addEventListener('change', checkSimilar);
+            equipment.addEventListener('change', async function () {
+                if (!syncEquipmentMode()) otherEquipmentName.value = '';
+                await checkSimilar();
+            });
+            otherEquipmentName.addEventListener('input', function () {
+                clearTimeout(similarTimer);
+                similarTimer = setTimeout(checkSimilar, 250);
+            });
 
             (async function init() {
                 const initialFloor = '@Model.FloorId';
                 const initialRoom = '@Model.RoomId';
-                const initialEquipment = '@Model.EquipmentId';
+                const initialIsOther = @(Model.IsOtherEquipment ? "true" : "false");
+                const initialEquipment = '@(Model.EquipmentId ?? 0)';
                 await loadFloors(initialFloor);
                 await loadRooms(initialRoom);
-                await loadEquipment(initialEquipment);
+                await loadEquipment(initialIsOther ? '' : initialEquipment, initialIsOther);
+                if (initialIsOther) {
+                    equipment.value = '0';
+                    syncEquipmentMode();
+                    await checkSimilar();
+                }
             })();
         })();
     </script>

@@ -43,7 +43,7 @@
     <tbody>
         @foreach (var e in Model.EquipmentCounts)
         {
-            <tr><td>@e.EquipmentName</td><td>@e.Count</td></tr>
+            <tr><td>@e.EquipmentName@(e.IsOther ? " (other)" : "")</td><td>@e.Count</td></tr>
         }
     </tbody>
 </table>

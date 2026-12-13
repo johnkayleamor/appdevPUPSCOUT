@@ -171,6 +171,40 @@ public sealed class TestDb : IAsyncDisposable
         return ticket;
     }
 
+    public async Task<Ticket> CreateOtherTicketAsync(
+        ApplicationUser reporter,
+        Room room,
+        string otherName,
+        TicketStatus status = TicketStatus.Pending,
+        TicketPriority priority = TicketPriority.Medium,
+        ApplicationUser? assignee = null,
+        TicketCategory category = TicketCategory.Facility,
+        bool priorityIsManual = false,
+        string? trackingNumber = null)
+    {
+        var cleanedOtherName = EquipmentKey.CleanOtherName(otherName);
+        var ticket = new Ticket
+        {
+            TrackingNumber = trackingNumber ?? Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            Category = category,
+            RoomId = room.Id,
+            EquipmentId = null,
+            OtherEquipmentName = cleanedOtherName,
+            OtherEquipmentNameNormalized = EquipmentKey.NormalizeOtherName(cleanedOtherName),
+            Description = "Test ticket description.",
+            ReporterId = reporter.Id,
+            Status = status,
+            Priority = priority,
+            PriorityIsManual = priorityIsManual,
+            AssigneeId = assignee?.Id,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        Db.Tickets.Add(ticket);
+        await Db.SaveChangesAsync();
+        return ticket;
+    }
+
     public TicketsController CreateTicketsController(ApplicationUser user, params string[] roles)
     {
         var httpContext = new DefaultHttpContext { User = BuildPrincipal(user, roles) };

@@ -56,7 +56,7 @@ else
             {
                 <tr>
                     <td><a asp-action="Details" asp-route-id="@t.Id">@t.TrackingNumber</a></td>
-                    <td>@t.Room?.Floor?.Building?.Name - @t.Room?.Floor?.Name - @t.Room?.Name<br /><small>@t.Equipment?.Name</small></td>
+                    <td>@t.Room?.Floor?.Building?.Name - @t.Room?.Floor?.Name - @t.Room?.Name<br /><small>@EquipmentKey.DisplayName(t)</small></td>
                     <td>@t.Category</td>
                     <td>@t.Priority</td>
                     <td>@t.Status</td>

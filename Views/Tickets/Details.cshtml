@@ -18,7 +18,7 @@
     <dt class="col-sm-3">Location</dt>
     <dd class="col-sm-9">@Model.Room?.Floor?.Building?.Name - @Model.Room?.Floor?.Name - @Model.Room?.Name</dd>
     <dt class="col-sm-3">Equipment</dt>
-    <dd class="col-sm-9">@Model.Equipment?.Name</dd>
+    <dd class="col-sm-9">@EquipmentKey.DisplayName(Model)</dd>
     <dt class="col-sm-3">Status</dt>
     <dd class="col-sm-9">@Model.Status</dd>
     <dt class="col-sm-3">Reporter</dt>

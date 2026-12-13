@@ -85,19 +85,48 @@ public class TicketsController(
     public IActionResult GetRoomsByFloor(int floorId) => GetRooms(floorId);
 
     [HttpGet]
-    public async Task<IActionResult> GetOpenTickets(int roomId, int equipmentId)
+    public async Task<IActionResult> GetOpenTickets(int roomId, int? equipmentId, string? otherName)
     {
-        if (roomId <= 0 || equipmentId <= 0) return BadRequest();
+        if (roomId <= 0) return BadRequest();
 
-        var validLocation = await _dbContext.Equipment
+        var realEquipmentId = equipmentId is > 0 ? equipmentId : null;
+        var cleanedOtherName = EquipmentKey.CleanOtherName(otherName);
+        var hasOtherName = cleanedOtherName.Length > 0;
+
+        // Exactly one key is required.
+        if (realEquipmentId.HasValue == hasOtherName) return BadRequest();
+
+        var validRoom = await _dbContext.Rooms
             .AsNoTracking()
-            .AnyAsync(e => e.Id == equipmentId
-                && e.RoomId == roomId
-                && e.Room != null
-                && e.Room.IsActive
-                && e.Room.Floor != null
-                && e.Room.Floor.Building != null);
-        if (!validLocation) return BadRequest();
+            .AnyAsync(r => r.Id == roomId
+                && r.IsActive
+                && r.Floor != null
+                && r.Floor.Building != null);
+        if (!validRoom) return BadRequest();
+
+        string? normalizedOtherName = null;
+        if (realEquipmentId is int validEquipmentId)
+        {
+            var validEquipment = await _dbContext.Equipment
+                .AsNoTracking()
+                .AnyAsync(e => e.Id == validEquipmentId && e.RoomId == roomId);
+            if (!validEquipment) return BadRequest();
+        }
+        else
+        {
+            if (!EquipmentKey.IsValidOtherName(cleanedOtherName)) return BadRequest();
+            normalizedOtherName = EquipmentKey.NormalizeOtherName(cleanedOtherName);
+
+            var matchesExistingEquipment = await _dbContext.Equipment
+                .AsNoTracking()
+                .Where(e => e.RoomId == roomId)
+                .Select(e => e.Name)
+                .ToListAsync();
+            if (matchesExistingEquipment.Any(name => EquipmentKey.NormalizeOtherName(name) == normalizedOtherName))
+            {
+                return BadRequest();
+            }
+        }
 
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
@@ -107,9 +136,15 @@ public class TicketsController(
 
         // Keep the warning available to every signed-in user, but only load the
         // fields needed for the warning. Full ticket data stays on Details.
-        var tickets = await _dbContext.Tickets
+        var query = _dbContext.Tickets
             .AsNoTracking()
-            .Where(t => t.RoomId == roomId && t.EquipmentId == equipmentId && openStatuses.Contains(t.Status))
+            .Where(t => t.RoomId == roomId && openStatuses.Contains(t.Status));
+
+        query = realEquipmentId is int selectedEquipmentId
+            ? query.Where(t => t.EquipmentId == selectedEquipmentId && t.OtherEquipmentNameNormalized == null)
+            : query.Where(t => t.EquipmentId == null && t.OtherEquipmentNameNormalized == normalizedOtherName);
+
+        var tickets = await query
             .OrderByDescending(t => t.CreatedAt)
             .Select(t => new
             {
@@ -676,7 +711,7 @@ public class TicketsController(
 
     private async Task ValidateLocationAsync(TicketCreateViewModel model)
     {
-        if (model.BuildingId <= 0 || model.FloorId <= 0 || model.RoomId <= 0 || model.EquipmentId <= 0)
+        if (model.BuildingId <= 0 || model.FloorId <= 0 || model.RoomId <= 0)
         {
             // The range attributes already report missing IDs.
             return;
@@ -708,13 +743,79 @@ public class TicketsController(
             ModelState.AddModelError(nameof(model.BuildingId), "The selected building does not match the room.");
         }
 
-        var equipmentBelongsToRoom = await _dbContext.Equipment
-            .AsNoTracking()
-            .AnyAsync(e => e.Id == model.EquipmentId && e.RoomId == model.RoomId);
-        if (!equipmentBelongsToRoom)
+        var realEquipmentId = model.EquipmentId is > 0 ? model.EquipmentId : null;
+        var cleanedOtherName = EquipmentKey.CleanOtherName(model.OtherEquipmentName);
+        var hasOtherName = cleanedOtherName.Length > 0;
+
+        if (model.IsOtherEquipment && realEquipmentId is not null)
         {
-            ModelState.AddModelError(nameof(model.EquipmentId), "Select equipment that belongs to the selected room.");
+            ModelState.AddModelError(nameof(model.EquipmentId),
+                "Choose either a listed equipment item or Other (specify), not both.");
+            return;
         }
+
+        if (!model.IsOtherEquipment && realEquipmentId is null && hasOtherName)
+        {
+            ModelState.AddModelError(nameof(model.EquipmentId),
+                "Select Other (specify) to enter a different equipment name.");
+            return;
+        }
+
+        if (realEquipmentId is int equipmentId)
+        {
+            if (hasOtherName)
+            {
+                ModelState.AddModelError(nameof(model.EquipmentId),
+                    "Choose either a listed equipment item or Other (specify), not both.");
+                return;
+            }
+
+            var equipmentBelongsToRoom = await _dbContext.Equipment
+                .AsNoTracking()
+                .AnyAsync(e => e.Id == equipmentId && e.RoomId == model.RoomId);
+            if (!equipmentBelongsToRoom)
+            {
+                ModelState.AddModelError(nameof(model.EquipmentId),
+                    "Select equipment that belongs to the selected room.");
+            }
+
+            model.EquipmentId = equipmentId;
+            model.IsOtherEquipment = false;
+            model.OtherEquipmentName = null;
+            return;
+        }
+
+        if (!model.IsOtherEquipment)
+        {
+            ModelState.AddModelError(nameof(model.EquipmentId),
+                "Select equipment or choose Other (specify).");
+            return;
+        }
+
+        if (!EquipmentKey.IsValidOtherName(cleanedOtherName))
+        {
+            ModelState.AddModelError(nameof(model.OtherEquipmentName),
+                "Enter an Other equipment name of 3 to 60 characters using letters, numbers, spaces, and common punctuation.");
+            return;
+        }
+
+        var normalizedOtherName = EquipmentKey.NormalizeOtherName(cleanedOtherName);
+        var roomEquipmentNames = await _dbContext.Equipment
+            .AsNoTracking()
+            .Where(e => e.RoomId == model.RoomId)
+            .Select(e => e.Name)
+            .ToListAsync();
+
+        if (roomEquipmentNames.Any(name => EquipmentKey.NormalizeOtherName(name) == normalizedOtherName))
+        {
+            ModelState.AddModelError(nameof(model.OtherEquipmentName),
+                "This equipment already exists in the room. Select it from the list instead.");
+            return;
+        }
+
+        model.EquipmentId = null;
+        model.IsOtherEquipment = true;
+        model.OtherEquipmentName = cleanedOtherName;
     }
 
     private static bool IsDuplicateSubmissionToken(DbUpdateException ex)

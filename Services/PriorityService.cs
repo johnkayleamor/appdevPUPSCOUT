@@ -20,7 +20,8 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
 
     public async Task<TicketPriority> CalculateAsync(Ticket ticket)
     {
-        var equipment = ticket.Equipment ?? await _dbContext.Equipment.FindAsync(ticket.EquipmentId);
+        var equipment = ticket.Equipment
+            ?? (ticket.EquipmentId is int equipmentId ? await _dbContext.Equipment.FindAsync(equipmentId) : null);
         if (equipment is not null && equipment.IsSafetyHazard)
         {
             return TicketPriority.High;
@@ -31,19 +32,24 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
             : TicketPriority.Low;
     }
 
-    // Re-check the rule for all open tickets of the same room/equipment.
-    public Task RecheckPriorityAsync(int roomId, int equipmentId) => RecheckAsync(roomId, equipmentId);
-    public Task ApplyRuleAsync(int roomId, int equipmentId) => RecheckAsync(roomId, equipmentId);
+    // Re-check the rule for all open tickets of the same room/equipment key.
+    public Task RecheckPriorityAsync(int roomId, EquipmentKey equipmentKey) => RecheckAsync(roomId, equipmentKey);
+    public Task ApplyRuleAsync(int roomId, EquipmentKey equipmentKey) => RecheckAsync(roomId, equipmentKey);
 
-    public async Task RecheckAsync(int roomId, int equipmentId)
+    public async Task RecheckAsync(int roomId, EquipmentKey equipmentKey)
     {
         var threshold = _configuration.GetValue<int>("Priority:OpenReportThreshold", 3);
 
-        var openTickets = await _dbContext.Tickets
+        var query = _dbContext.Tickets
             .Include(t => t.Equipment)
-            .Where(t => t.RoomId == roomId && t.EquipmentId == equipmentId &&
-                        t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam)
-            .ToListAsync();
+            .Where(t => t.RoomId == roomId &&
+                        t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam);
+
+        query = equipmentKey.EquipmentId is int equipmentId
+            ? query.Where(t => t.EquipmentId == equipmentId && t.OtherEquipmentNameNormalized == null)
+            : query.Where(t => t.EquipmentId == null && t.OtherEquipmentNameNormalized == equipmentKey.OtherNameNormalized);
+
+        var openTickets = await query.ToListAsync();
 
         var thresholdMet = openTickets.Count >= threshold;
 
@@ -55,7 +61,8 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
                 continue;
             }
 
-            var equipment = ticket.Equipment ?? await _dbContext.Equipment.FindAsync(ticket.EquipmentId);
+            var equipment = ticket.Equipment
+                ?? (ticket.EquipmentId is int fetchedEquipmentId ? await _dbContext.Equipment.FindAsync(fetchedEquipmentId) : null);
             var basePriority = await CalculateBaseAsync(ticket, equipment);
 
             var desired = basePriority;

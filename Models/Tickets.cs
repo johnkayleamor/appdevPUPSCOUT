@@ -9,8 +9,10 @@ public class Ticket
     public TicketCategory Category { get; set; }
     public int RoomId { get; set; }
     public Room? Room { get; set; }
-    public int EquipmentId { get; set; }
+    public int? EquipmentId { get; set; }
     public Equipment? Equipment { get; set; }
+    public string? OtherEquipmentName { get; set; }
+    public string? OtherEquipmentNameNormalized { get; set; }
     public string Description { get; set; } = string.Empty;
     public TicketStatus Status { get; set; } = TicketStatus.Pending;
     public TicketPriority Priority { get; set; } = TicketPriority.Medium;

@@ -828,13 +828,17 @@ public class AdminController(
             .ToList();
 
         var equipmentCounts = tickets
-            .Where(t => t.Equipment is not null)
-            .GroupBy(t => new { t.EquipmentId, EquipmentName = t.Equipment!.Name })
-            .Select(g => new EquipmentReportCount
+            .GroupBy(t => EquipmentKey.FromTicket(t))
+            .Select(g =>
             {
-                EquipmentId = g.Key.EquipmentId,
-                EquipmentName = g.Key.EquipmentName,
-                Count = g.Count()
+                var first = g.First();
+                return new EquipmentReportCount
+                {
+                    EquipmentId = g.Key.EquipmentId,
+                    EquipmentName = EquipmentKey.DisplayBaseName(first),
+                    IsOther = g.Key.IsOther,
+                    Count = g.Count()
+                };
             })
             .OrderByDescending(x => x.Count)
             .ThenBy(x => x.EquipmentName)
@@ -846,7 +850,9 @@ public class AdminController(
         };
 
         var roomJson = System.Text.Json.JsonSerializer.Serialize(roomCounts.Select(r => new { label = r.RoomName, value = r.Count }), jsonOptions);
-        var equipmentJson = System.Text.Json.JsonSerializer.Serialize(equipmentCounts.Select(e => new { label = e.EquipmentName, value = e.Count }), jsonOptions);
+        var equipmentJson = System.Text.Json.JsonSerializer.Serialize(
+            equipmentCounts.Select(e => new { label = e.IsOther ? $"{e.EquipmentName} (other)" : e.EquipmentName, value = e.Count }),
+            jsonOptions);
 
         var model = new MostReportedViewModel
         {
@@ -944,6 +950,168 @@ public class AdminController(
         ViewBag.Rooms = _lookupCacheService.GetRooms();
         ViewBag.Equipment = _lookupCacheService.GetEquipment();
         return View();
+    }
+
+    public async Task<IActionResult> OtherEquipment()
+    {
+        var openStatuses = new[]
+        {
+            TicketStatus.Pending,
+            TicketStatus.Assigned,
+            TicketStatus.InProgress,
+            TicketStatus.PendingVerification
+        };
+
+        var tickets = await _dbContext.Tickets
+            .AsNoTracking()
+            .Include(t => t.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building)
+            .Where(t => t.EquipmentId == null
+                && t.OtherEquipmentNameNormalized != null
+                && t.OtherEquipmentNameNormalized != "")
+            .ToListAsync();
+
+        var equipmentByRoom = _lookupCacheService.GetEquipment()
+            .GroupBy(e => e.RoomId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(e => e.Name).ToList());
+
+        var groups = tickets
+            .GroupBy(t => new
+            {
+                t.RoomId,
+                Normalized = t.OtherEquipmentNameNormalized!
+            })
+            .Select(g =>
+            {
+                var first = g.First();
+                var otherName = g.Select(t => EquipmentKey.CleanOtherName(t.OtherEquipmentName))
+                    .FirstOrDefault(name => name.Length > 0) ?? "Other";
+                var roomName = first.Room is null
+                    ? $"Room #{g.Key.RoomId}"
+                    : $"{first.Room.Floor?.Building?.Name} - {first.Room.Floor?.Name} - {first.Room.Name}";
+
+                return new OtherEquipmentGroup
+                {
+                    RoomId = g.Key.RoomId,
+                    RoomName = roomName,
+                    OtherName = otherName,
+                    NormalizedOtherName = g.Key.Normalized,
+                    OpenCount = g.Count(t => openStatuses.Contains(t.Status)),
+                    TotalCount = g.Count(),
+                    EquipmentOptions = equipmentByRoom.GetValueOrDefault(g.Key.RoomId) ?? new List<Equipment>()
+                };
+            })
+            .OrderByDescending(g => g.OpenCount)
+            .ThenBy(g => g.RoomName)
+            .ThenBy(g => g.OtherName)
+            .ToList();
+
+        return View(new OtherEquipmentViewModel { Groups = groups });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConvertOtherEquipment(
+        int roomId,
+        string otherName,
+        int? equipmentId,
+        bool isSafetyHazard)
+    {
+        if (!User.IsInRole("Admin"))
+        {
+            return Forbid();
+        }
+
+        var cleanedOtherName = EquipmentKey.CleanOtherName(otherName);
+        var normalizedOtherName = EquipmentKey.NormalizeOtherName(cleanedOtherName);
+
+        if (roomId <= 0 || !EquipmentKey.IsValidOtherName(cleanedOtherName))
+        {
+            TempData["Error"] = "Choose a valid Other equipment name and room.";
+            return RedirectToAction(nameof(OtherEquipment));
+        }
+
+        if (!await _dbContext.Rooms.AnyAsync(r => r.Id == roomId))
+        {
+            TempData["Error"] = "Room not found.";
+            return RedirectToAction(nameof(OtherEquipment));
+        }
+
+        var groupExists = await _dbContext.Tickets.AnyAsync(t =>
+            t.RoomId == roomId
+            && t.EquipmentId == null
+            && t.OtherEquipmentNameNormalized == normalizedOtherName);
+        if (!groupExists)
+        {
+            TempData["Error"] = "That Other equipment name was not found in the selected room.";
+            return RedirectToAction(nameof(OtherEquipment));
+        }
+
+        Equipment target;
+        if (equipmentId is int selectedEquipmentId && selectedEquipmentId > 0)
+        {
+            var selectedEquipment = await _dbContext.Equipment
+                .FirstOrDefaultAsync(e => e.Id == selectedEquipmentId && e.RoomId == roomId);
+            if (selectedEquipment is null)
+            {
+                TempData["Error"] = "Select equipment that belongs to the room.";
+                return RedirectToAction(nameof(OtherEquipment));
+            }
+
+            target = selectedEquipment;
+        }
+        else
+        {
+            var roomEquipment = await _dbContext.Equipment
+                .Where(e => e.RoomId == roomId)
+                .ToListAsync();
+
+            target = roomEquipment.FirstOrDefault(e =>
+                EquipmentKey.NormalizeOtherName(e.Name) == normalizedOtherName)
+                ?? new Equipment
+                {
+                    Name = cleanedOtherName,
+                    RoomId = roomId,
+                    IsSafetyHazard = isSafetyHazard
+                };
+
+            if (target.Id == 0)
+            {
+                _dbContext.Equipment.Add(target);
+                await _dbContext.SaveChangesAsync();
+            }
+        }
+
+        var openStatuses = new[]
+        {
+            TicketStatus.Pending,
+            TicketStatus.Assigned,
+            TicketStatus.InProgress,
+            TicketStatus.PendingVerification
+        };
+
+        var matchingTickets = await _dbContext.Tickets
+            .Where(t => t.RoomId == roomId
+                && t.EquipmentId == null
+                && t.OtherEquipmentNameNormalized == normalizedOtherName
+                && openStatuses.Contains(t.Status))
+            .ToListAsync();
+
+        foreach (var ticket in matchingTickets)
+        {
+            ticket.EquipmentId = target.Id;
+            ticket.OtherEquipmentName = null;
+            ticket.OtherEquipmentNameNormalized = null;
+        }
+
+        await _dbContext.SaveChangesAsync();
+
+        var adminUser = await _userManager.GetUserAsync(User);
+        await _auditService.Log(adminUser?.Id, "ConvertOtherEquipment", null,
+            $"Converted Other equipment '{cleanedOtherName}' in room {roomId} to equipment '{target.Name}' (#{target.Id}); linked {matchingTickets.Count} open ticket(s).",
+            null, null, User.Identity?.Name);
+
+        TempData["Message"] = $"Converted '{cleanedOtherName}' to '{target.Name}' and linked {matchingTickets.Count} open report(s).";
+        return RedirectToAction(nameof(OtherEquipment));
     }
 
     [HttpPost]

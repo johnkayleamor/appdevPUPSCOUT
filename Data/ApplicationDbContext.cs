@@ -37,6 +37,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<Ticket>().HasIndex(t => t.CreatedAt);
         builder.Entity<Ticket>().HasIndex(t => t.RoomId);
         builder.Entity<Ticket>().HasIndex(t => t.EquipmentId);
+        builder.Entity<Ticket>().HasIndex(t => new { t.RoomId, t.OtherEquipmentNameNormalized });
+        builder.Entity<Ticket>().ToTable(t => t.HasCheckConstraint(
+            "CK_Tickets_EquipmentOrOther",
+            "((EquipmentId IS NOT NULL AND OtherEquipmentName IS NULL AND OtherEquipmentNameNormalized IS NULL) " +
+            "OR (EquipmentId IS NULL AND OtherEquipmentName IS NOT NULL AND OtherEquipmentNameNormalized IS NOT NULL))"));
 
         builder.Entity<ReportSubmissionToken>().HasIndex(t => new { t.UserId, t.Token }).IsUnique();
 

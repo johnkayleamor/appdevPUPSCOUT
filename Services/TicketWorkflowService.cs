@@ -35,12 +35,19 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
     public async Task<Ticket> CreateAsync(TicketCreateViewModel model, ApplicationUser reporter)
     {
+        var isOtherEquipment = model.IsOtherEquipment;
+        var otherEquipmentName = isOtherEquipment ? EquipmentKey.CleanOtherName(model.OtherEquipmentName) : null;
+
         var ticket = new Ticket
         {
             TrackingNumber = _trackingNumberGenerator.Generate(),
             Category = model.Category,
             RoomId = model.RoomId,
-            EquipmentId = model.EquipmentId,
+            EquipmentId = isOtherEquipment ? null : model.EquipmentId,
+            OtherEquipmentName = otherEquipmentName,
+            OtherEquipmentNameNormalized = isOtherEquipment
+                ? EquipmentKey.NormalizeOtherName(otherEquipmentName)
+                : null,
             Description = model.Description,
             ReporterId = reporter.Id,
             Status = TicketStatus.Pending,
@@ -81,8 +88,8 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
                 ticket.ReporterId, reporter.Email, reporter.Email);
         }
 
-        // Re-check priority rule for this room/equipment (may raise affected tickets).
-        await _priorityService.RecheckAsync(ticket.RoomId, ticket.EquipmentId);
+        // Re-check priority rule for this room/equipment key (may raise affected tickets).
+        await _priorityService.RecheckAsync(ticket.RoomId, EquipmentKey.FromTicket(ticket));
         await _auditService.Log(reporter.Id, "Create", ticket.Id, $"Ticket {ticket.TrackingNumber} created.", reporter.Id, reporter.Email, reporter.Email);
 
         var admins = await _userManager.GetUsersInRoleAsync("Admin");

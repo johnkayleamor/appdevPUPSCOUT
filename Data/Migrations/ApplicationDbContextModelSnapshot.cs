@@ -506,8 +506,14 @@ namespace appdevPUPSCOUT.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("EquipmentId")
+                    b.Property<int?>("EquipmentId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("OtherEquipmentName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OtherEquipmentNameNormalized")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Priority")
                         .HasColumnType("INTEGER");
@@ -556,7 +562,12 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.HasIndex("TrackingNumber")
                         .IsUnique();
 
-                    b.ToTable("Tickets");
+                    b.HasIndex("RoomId", "OtherEquipmentNameNormalized");
+
+                    b.ToTable("Tickets", t =>
+                        {
+                            t.HasCheckConstraint("CK_Tickets_EquipmentOrOther", "((EquipmentId IS NOT NULL AND OtherEquipmentName IS NULL AND OtherEquipmentNameNormalized IS NULL) OR (EquipmentId IS NULL AND OtherEquipmentName IS NOT NULL AND OtherEquipmentNameNormalized IS NOT NULL))");
+                        });
                 });
 
             modelBuilder.Entity("appdevPUPSCOUT.Models.TicketComment", b =>
@@ -761,8 +772,7 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.HasOne("appdevPUPSCOUT.Models.Equipment", "Equipment")
                         .WithMany()
                         .HasForeignKey("EquipmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("appdevPUPSCOUT.Models.ApplicationUser", "Reporter")
                         .WithMany()

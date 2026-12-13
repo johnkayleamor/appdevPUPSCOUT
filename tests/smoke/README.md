@@ -60,8 +60,9 @@ python tests/smoke/smoke.py
 - Broken SMTP: 3 connection attempts, one masked error log, normal page response.
 - Registration and password reset for known vs unknown emails: status, redirect,
   stable headers, normalized body, and timing.
-- Ticket creation rejects equipment from another room, inactive rooms, and
-  missing IDs, and ignores posted file fields.
+- Ticket creation rejects equipment from another room, inactive rooms, missing
+  IDs, empty/script Other names, Other plus a real ID, and Other names that
+  match an existing item; it also ignores posted file fields.
 - The old `/Tickets/Photo/{id}` URL returns 404.
 - Invalid role and missing-user role changes are blocked and audited.
 - Automatic and manual priority changes are audited.

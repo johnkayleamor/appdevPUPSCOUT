@@ -19,9 +19,12 @@ public class TicketCreateViewModel
     [Range(1, int.MaxValue, ErrorMessage = "Select a room.")]
     public int RoomId { get; set; }
 
-    [Required]
-    [Range(1, int.MaxValue, ErrorMessage = "Select equipment.")]
-    public int EquipmentId { get; set; }
+    public int? EquipmentId { get; set; }
+
+    public bool IsOtherEquipment { get; set; }
+
+    [StringLength(60)]
+    public string? OtherEquipmentName { get; set; }
 
     [Required]
     [StringLength(2000, MinimumLength = 10)]

@@ -43,7 +43,7 @@ else
                 <td><a asp-action="Details" asp-route-id="@t.Id">@t.TrackingNumber</a></td>
                 <td>@t.Category</td>
                 <td>@t.Room?.Floor?.Building?.Name - @t.Room?.Floor?.Name - @t.Room?.Name</td>
-                <td>@t.Equipment?.Name</td>
+                <td>@EquipmentKey.DisplayName(t)</td>
                 <td>
                     @{
                         var badgeClass = t.Status == TicketStatus.Closed ? "bg-secondary" :

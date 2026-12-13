@@ -421,16 +421,18 @@ def create_location(db_path: Path, label: str, active: bool) -> dict:
         "INSERT INTO Rooms (Name, IsActive, FloorId) VALUES (?, ?, ?)",
         (f"Smoke Room {label} {token}", 1 if active else 0, floor_id),
     )
+    equipment_name = f"Smoke Equipment {label} {token}"
     equipment_id = sqlite_insert(
         db_path,
         "INSERT INTO Equipment (Name, RoomId, IsSafetyHazard) VALUES (?, ?, 0)",
-        (f"Smoke Equipment {label} {token}", room_id),
+        (equipment_name, room_id),
     )
     return {
         "building_id": building_id,
         "floor_id": floor_id,
         "room_id": room_id,
         "equipment_id": equipment_id,
+        "equipment_name": equipment_name,
         "active": active,
     }
 
@@ -617,13 +619,22 @@ class CountingSmtpListener:
         self._thread.join(timeout=2)
 
 
-def ticket_form(location: dict, equipment_id: int, form_token: str, token: str) -> dict:
+def ticket_form(
+    location: dict,
+    equipment_id: int,
+    form_token: str,
+    token: str,
+    is_other: bool = False,
+    other_name: str = "",
+) -> dict:
     return {
         "Category": "Facility",
         "BuildingId": str(location["building_id"]),
         "FloorId": str(location["floor_id"]),
         "RoomId": str(location["room_id"]),
         "EquipmentId": str(equipment_id),
+        "IsOtherEquipment": "true" if is_other else "false",
+        "OtherEquipmentName": other_name,
         "Description": "Smoke test ticket description with enough length.",
         "Source": "List",
         "FormToken": form_token,
@@ -812,6 +823,57 @@ def main() -> int:
             )
             rejected = response.status == 200 and expected in response.text
             add(name, "PASS" if rejected else "FAIL", f"status={response.status}; expected message present={expected in response.text}")
+
+        other_invalid_cases = [
+            (
+                "L1 empty Other equipment name",
+                room_a,
+                0,
+                "",
+                "Enter an Other equipment name of 3 to 60 characters using letters, numbers, spaces, and common punctuation.",
+            ),
+            (
+                "L1 script in Other equipment name",
+                room_a,
+                0,
+                "<script>alert(1)</script>",
+                "Enter an Other equipment name of 3 to 60 characters using letters, numbers, spaces, and common punctuation.",
+            ),
+            (
+                "L1 Other equipment plus real ID",
+                room_a,
+                room_a["equipment_id"],
+                "Smoke Other",
+                "Choose either a listed equipment item or Other (specify), not both.",
+            ),
+            (
+                "L1 Other equipment matches existing item",
+                room_a,
+                0,
+                room_a["equipment_name"],
+                "already exists in the room. Select it from the list instead.",
+            ),
+        ]
+        for name, location, equipment_id, other_name, expected in other_invalid_cases:
+            token = get_token(main_session, "/Tickets/Create")
+            response = main_session.post_form(
+                "/Tickets/Create",
+                ticket_form(
+                    location,
+                    equipment_id,
+                    uuid.uuid4().hex,
+                    token,
+                    is_other=True,
+                    other_name=other_name,
+                ),
+                follow=False,
+            )
+            rejected = response.status == 200 and expected in response.text
+            add(
+                name,
+                "PASS" if rejected else "FAIL",
+                f"status={response.status}; expected message present={expected in response.text}",
+            )
 
         ticket_count_after_invalid = sqlite_query(
             main_db, "SELECT COUNT(*) AS n FROM Tickets WHERE ReporterId=?", (student["Id"],)

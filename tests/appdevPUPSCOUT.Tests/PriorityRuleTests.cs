@@ -24,7 +24,7 @@ public class PriorityRuleTests
                 category: TicketCategory.Facility));
         }
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var priorities = await db.Db.Tickets.AsNoTracking()
@@ -57,7 +57,7 @@ public class PriorityRuleTests
             TicketPriority.Low,
             category: TicketCategory.Facility);
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var priority = await db.Db.Tickets.AsNoTracking()
@@ -97,7 +97,7 @@ public class PriorityRuleTests
             TicketPriority.Low,
             category: TicketCategory.Facility);
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var manualPriority = await db.Db.Tickets.AsNoTracking()
@@ -126,7 +126,7 @@ public class PriorityRuleTests
                 category: TicketCategory.Hardware));
         }
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var priorities = await db.Db.Tickets.AsNoTracking()
@@ -156,7 +156,7 @@ public class PriorityRuleTests
                 category: TicketCategory.Facility);
         }
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var automaticLogs = await db.Db.AuditLogs.AsNoTracking()
@@ -212,7 +212,7 @@ public class PriorityRuleTests
             TicketPriority.Low,
             category: TicketCategory.Facility);
 
-        await db.PriorityService.RecheckAsync(location.Room.Id, location.Equipment.Id);
+        await db.PriorityService.RecheckAsync(location.Room.Id, EquipmentKey.ForEquipment(location.Equipment.Id));
 
         db.Db.ChangeTracker.Clear();
         var priority = await db.Db.Tickets.AsNoTracking()

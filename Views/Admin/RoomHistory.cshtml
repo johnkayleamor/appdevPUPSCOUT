@@ -14,9 +14,9 @@
 }
 else
 {
-    @foreach (var group in tickets.GroupBy(t => t.Equipment?.Name ?? "Unknown equipment").OrderBy(g => g.Key))
+    @foreach (var group in tickets.GroupBy(t => EquipmentKey.FromTicket(t)).OrderBy(g => EquipmentKey.DisplayName(g.First())))
     {
-        <h3 class="mt-3">@group.Key</h3>
+        <h3 class="mt-3">@EquipmentKey.DisplayName(group.First())</h3>
         <table class="table table-sm">
             <thead>
                 <tr>
