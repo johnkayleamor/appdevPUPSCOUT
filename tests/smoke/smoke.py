@@ -1035,12 +1035,53 @@ def main() -> int:
                 f"status={low_reason_response.status}; ticket={low_reason_ticket}",
             )
 
+        heat_student = main_session.get("/Admin/HeatMap", follow=False)
+        heat_student_counts = main_session.get("/Admin/HeatMapCounts?floorId=1", follow=False)
+        if heat_student.status == 404 and heat_student_counts.status == 404:
+            add("A1 heat map removed for student", "PASS", "both old heat map URLs -> 404")
+        else:
+            add(
+                "A1 heat map removed for student",
+                "FAIL",
+                f"HeatMap={heat_student.status}; HeatMapCounts={heat_student_counts.status}",
+            )
+
         login(main_session, ADMIN_EMAIL, ADMIN_PASSWORD)
         admin_page = main_session.get("/Admin/Users", follow=False)
         if admin_page.status == 200:
             add("Admin login/access", "PASS", "GET /Admin/Users -> 200")
         else:
             add("Admin login/access", "FAIL", f"GET /Admin/Users -> {admin_page.status}")
+
+        heat_admin = main_session.get("/Admin/HeatMap", follow=False)
+        heat_admin_counts = main_session.get("/Admin/HeatMapCounts?floorId=1", follow=False)
+        if (
+            heat_admin.status == 404
+            and heat_admin_counts.status == 404
+            and "Heat Map" not in admin_page.text
+            and "/Admin/HeatMap" not in admin_page.text
+        ):
+            add("A1 heat map removed for admin", "PASS", "URLs -> 404; menu link absent")
+        else:
+            add(
+                "A1 heat map removed for admin",
+                "FAIL",
+                f"HeatMap={heat_admin.status}; HeatMapCounts={heat_admin_counts.status}; "
+                f"menu_has_heat_map={'Heat Map' in admin_page.text}",
+            )
+
+        report_map = main_session.get("/Tickets/Map", follow=False)
+        most_reported = main_session.get("/Admin/MostReported", follow=False)
+        room_history = main_session.get(f"/Admin/RoomHistory/{room_b['room_id']}", follow=False)
+        if report_map.status == 200 and most_reported.status == 200 and room_history.status == 200:
+            add("A1 report map and reports still work", "PASS", "Map, Most Reported, Room History -> 200")
+        else:
+            add(
+                "A1 report map and reports still work",
+                "FAIL",
+                f"Map={report_map.status}; MostReported={most_reported.status}; "
+                f"RoomHistory={room_history.status}",
+            )
 
         admin_token = extract_token(admin_page.text)
 
