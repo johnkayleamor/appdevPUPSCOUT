@@ -19,6 +19,7 @@ public class Ticket
     public TicketPriority SuggestedPriority { get; set; } = TicketPriority.Medium;
     public string? SuggestedPriorityReason { get; set; }
     public bool NeedsReview { get; set; }
+    public bool NeedsAssignment { get; set; }
     public bool PriorityIsManual { get; set; }
     public string Source { get; set; } = "List";
     public DateTime? ClosedAt { get; set; }

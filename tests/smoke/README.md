@@ -51,7 +51,7 @@ $env:SMOKE_STUDENT_PASSWORD = '<student-password>'
 $env:SMOKE_ADMIN_EMAIL = '<admin-email>'
 $env:SMOKE_ADMIN_PASSWORD = '<admin-password>'
 $env:SMOKE_UNKNOWN_EMAIL = '<unused-email>'
-python tests/smoke/smoke.py
+py -3 tests/smoke/smoke.py
 ```
 
 ## What it checks
@@ -69,6 +69,12 @@ python tests/smoke/smoke.py
 - Reporters cannot see suggested urgency or the High reason; admins can see both.
 - The admin needs-review filter/badge works, and reviewing a ticket clears the
   flag with a `ReviewPriority` audit row even when priority is unchanged.
+- Admin availability changes are audited; non-personnel cannot change
+  availability; personnel can change their own availability.
+- Available personnel receive category-matched automatic assignments; Busy
+  personnel do not, and an unassignable ticket is flagged for admin attention.
+- The admin needs-assignment filter/badge and assignee availability/load display
+  work; Busy assignment requires explicit confirmation and audits the override.
 - Invalid role and missing-user role changes are blocked and audited.
 - Automatic and manual priority changes are audited.
 - The source database hash is unchanged after the run.

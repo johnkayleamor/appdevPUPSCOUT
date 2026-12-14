@@ -35,6 +35,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<Ticket>().HasIndex(t => t.TrackingNumber).IsUnique();
         builder.Entity<Ticket>().HasIndex(t => t.Status);
         builder.Entity<Ticket>().HasIndex(t => t.CreatedAt);
+        builder.Entity<Ticket>().HasIndex(t => t.NeedsAssignment);
         builder.Entity<Ticket>().HasIndex(t => t.RoomId);
         builder.Entity<Ticket>().HasIndex(t => t.EquipmentId);
         builder.Entity<Ticket>().HasIndex(t => new { t.RoomId, t.OtherEquipmentNameNormalized });

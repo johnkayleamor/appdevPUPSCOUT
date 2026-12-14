@@ -157,6 +157,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Availability")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
@@ -171,11 +174,17 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<bool>("IsDeactivated")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("LastAssignedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("MaxOpenTickets")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
@@ -509,6 +518,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<int?>("EquipmentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("NeedsAssignment")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("NeedsReview")
                         .HasColumnType("INTEGER");
 
@@ -561,6 +573,8 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("EquipmentId");
+
+                    b.HasIndex("NeedsAssignment");
 
                     b.HasIndex("ReporterId");
 

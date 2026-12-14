@@ -68,6 +68,12 @@
                                     <a class="nav-link text-dark" asp-area="" asp-controller="Tickets" asp-action="Assigned">My Assigned</a>
                                 </li>
                             }
+                            @if (User.IsInRole("ITPersonnel") || User.IsInRole("MaintenancePersonnel"))
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link text-dark" asp-area="" asp-controller="Availability" asp-action="Index">My Availability</a>
+                                </li>
+                            }
                         }
                         @if (User.IsInRole("Admin"))
                         {

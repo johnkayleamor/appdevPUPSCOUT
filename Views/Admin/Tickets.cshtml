@@ -2,7 +2,8 @@
 
 @{
     ViewData["Title"] = "All Tickets";
-    var staff = (List<appdevPUPSCOUT.Models.ApplicationUser>)ViewBag.Staff;
+    var staff = (List<appdevPUPSCOUT.Models.StaffAssignmentOption>)ViewBag.StaffOptions;
+    var staffById = staff.ToDictionary(option => option.User.Id);
     int page = ViewBag.Page;
     int totalPages = ViewBag.TotalPages;
     string? status = ViewBag.Status;
@@ -10,6 +11,7 @@
     string? category = ViewBag.Category;
     string? assigneeId = ViewBag.AssigneeId;
     bool? needsReview = ViewBag.NeedsReview;
+    bool? needsAssignment = ViewBag.NeedsAssignment;
     DateTime? from = ViewBag.From;
     DateTime? to = ViewBag.To;
     string? search = ViewBag.Search;
@@ -59,9 +61,11 @@
         <select name="assigneeId" class="form-select">
             <option value="">All assignees</option>
             <option value="unassigned" selected="@(assigneeId == "unassigned" ? "selected" : null)">Unassigned</option>
-            @foreach (var u in staff)
+            @foreach (var option in staff)
             {
-                <option value="@u.Id" selected="@(assigneeId == u.Id ? "selected" : null)">@u.Email</option>
+                <option value="@option.User.Id" selected="@(assigneeId == option.User.Id ? "selected" : null)">
+                    @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
+                </option>
             }
         </select>
     </div>
@@ -70,6 +74,13 @@
             <option value="">All review states</option>
             <option value="true" selected="@(needsReview == true ? "selected" : null)">Needs review</option>
             <option value="false" selected="@(needsReview == false ? "selected" : null)">No review needed</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select name="needsAssignment" class="form-select">
+            <option value="">All assignment states</option>
+            <option value="true" selected="@(needsAssignment == true ? "selected" : null)">Needs assignment</option>
+            <option value="false" selected="@(needsAssignment == false ? "selected" : null)">Assignment handled</option>
         </select>
     </div>
     <div class="col-md-1">
@@ -115,20 +126,38 @@
                         <span class="badge bg-warning text-dark">needs review</span>
                     }
                 </td>
-                <td>@t.Status</td>
+                <td>
+                    @t.Status
+                    @if (t.NeedsAssignment)
+                    {
+                        <span class="badge bg-danger">needs assignment</span>
+                    }
+                </td>
                 <td>@t.Reporter?.Email</td>
-                <td>@(t.Assignee?.Email ?? "Unassigned")</td>
+                <td>
+                    @(t.Assignee?.Email ?? "Unassigned")
+                    @if (t.AssigneeId is not null && staffById.TryGetValue(t.AssigneeId, out var assigneeOption))
+                    {
+                        <br /><small>@assigneeOption.Availability · @assigneeOption.OpenTickets/@assigneeOption.MaxOpenTickets</small>
+                    }
+                </td>
                 <td>@t.CreatedAt.ToString("u")</td>
                 <td>
                     <form asp-action="AssignTicket" method="post" class="mb-1">
                         <input type="hidden" name="id" value="@t.Id" />
                         <select name="assigneeId" class="form-select form-select-sm">
-                            <option value="">Unassigned</option>
-                            @foreach (var u in staff)
+                            <option value="" disabled selected="@(t.AssigneeId is null ? "selected" : null)">Select personnel</option>
+                            @foreach (var option in staff)
                             {
-                                <option value="@u.Id" selected="@(u.Id == t.AssigneeId ? "selected" : null)">@u.Email</option>
+                                <option value="@option.User.Id" selected="@(option.User.Id == t.AssigneeId ? "selected" : null)">
+                                    @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
+                                </option>
                             }
                         </select>
+                        <label class="form-check-label small mt-1">
+                            <input class="form-check-input" type="checkbox" name="confirmOverride" value="true" />
+                            Confirm override for Busy/OffDuty/at capacity
+                        </label>
                         <button class="btn btn-sm btn-primary mt-1" type="submit">Assign</button>
                     </form>
                     <form asp-action="ChangePriority" method="post" class="mb-1">
@@ -178,6 +207,7 @@
                        asp-route-category="@category"
                        asp-route-assigneeId="@assigneeId"
                        asp-route-needsReview="@(needsReview?.ToString().ToLowerInvariant())"
+                       asp-route-needsAssignment="@(needsAssignment?.ToString().ToLowerInvariant())"
                        asp-route-from="@(from?.ToString("yyyy-MM-dd"))"
                        asp-route-to="@(to?.ToString("yyyy-MM-dd"))"
                        asp-route-search="@search">@i</a>

@@ -17,6 +17,8 @@ public class AdminController(
     Services.AuditService auditService,
     Services.TicketWorkflowService ticketWorkflowService,
     Services.NotificationService notificationService,
+    Services.RoutingService routingService,
+    Services.PersonnelAvailabilityService personnelAvailabilityService,
     Services.LookupCacheService lookupCacheService,
     IConfiguration configuration,
     ILogger<AdminController> logger,
@@ -29,6 +31,8 @@ public class AdminController(
     private readonly Services.AuditService _auditService = auditService;
     private readonly Services.TicketWorkflowService _ticketWorkflowService = ticketWorkflowService;
     private readonly Services.NotificationService _notificationService = notificationService;
+    private readonly Services.RoutingService _routingService = routingService;
+    private readonly Services.PersonnelAvailabilityService _personnelAvailabilityService = personnelAvailabilityService;
     private readonly Services.LookupCacheService _lookupCacheService = lookupCacheService;
     private readonly IConfiguration _configuration = configuration;
     private readonly ILogger<AdminController> _logger = logger;
@@ -49,11 +53,16 @@ public class AdminController(
     public async Task<IActionResult> Users()
     {
         var users = _userManager.Users.OrderBy(u => u.Email).ToList();
+        var staffOptions = (await _routingService.GetStaffOptionsAsync())
+            .ToDictionary(option => option.User.Id);
+        var allRoles = _roleManager.Roles.Select(r => r.Name!).OrderBy(n => n).ToList();
         var model = new List<UserRoleViewModel>();
 
         foreach (var user in users)
         {
             var roles = await _userManager.GetRolesAsync(user);
+            var selectedRole = Services.RoleAssignment.GetSingleRole(roles.ToList());
+            var isPersonnel = staffOptions.TryGetValue(user.Id, out var staffOption);
             var invalidCount = await _dbContext.Tickets.CountAsync(t => t.ReporterId == user.Id && t.Status == TicketStatus.InvalidSpam);
             var loweredHighCount = await _dbContext.Tickets.CountAsync(t =>
                 t.ReporterId == user.Id
@@ -66,16 +75,57 @@ public class AdminController(
                 UserId = user.Id,
                 Email = user.Email,
                 Roles = roles,
-                AllRoles = _roleManager.Roles.Select(r => r.Name!).OrderBy(n => n).ToList(),
-                SelectedRole = Services.RoleAssignment.GetSingleRole(roles.ToList()),
+                AllRoles = allRoles,
+                SelectedRole = selectedRole,
                 IsDeactivated = user.IsDeactivated,
                 LockoutEnd = user.LockoutEnd,
                 InvalidReportCount = invalidCount,
-                HighRequestsLoweredCount = loweredHighCount
+                HighRequestsLoweredCount = loweredHighCount,
+                IsPersonnel = isPersonnel,
+                Availability = staffOption?.Availability ?? user.Availability,
+                MaxOpenTickets = user.MaxOpenTickets,
+                OpenTicketCount = staffOption?.OpenTickets ?? 0,
+                EffectiveMaxOpenTickets = staffOption?.MaxOpenTickets
+                    ?? _routingService.GetEffectiveMaxOpenTickets(user)
             });
         }
 
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangeAvailability(
+        string userId,
+        PersonnelAvailability availability,
+        int? maxOpenTickets)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Availability must be Available, Busy, or Off duty.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        var admin = await _userManager.GetUserAsync(User);
+        var result = await _personnelAvailabilityService.ChangeAsync(
+            userId,
+            availability,
+            maxOpenTickets,
+            updateMaxOpenTickets: true,
+            admin?.Id ?? string.Empty,
+            User.Identity?.Name,
+            isAdmin: true);
+
+        if (!result.Success)
+        {
+            TempData["Error"] = result.Error;
+        }
+        else
+        {
+            TempData["Message"] = "Availability settings updated.";
+        }
+
+        return RedirectToAction(nameof(Users));
     }
 
     // Serialize admin-account changes so two admins cannot race each other.
@@ -202,6 +252,7 @@ public class AdminController(
 
         string? targetEmail = null;
         DateTimeOffset until = default;
+        var targetIsPersonnel = false;
 
         await AdminChangeLock.WaitAsync();
         try
@@ -240,6 +291,8 @@ public class AdminController(
             }
 
             until = DateTimeOffset.UtcNow.AddDays(days);
+            targetIsPersonnel = (await _userManager.GetRolesAsync(user))
+                .Any(Services.PersonnelAvailabilityService.IsPersonnelRole);
             await _userManager.SetLockoutEndDateAsync(user, until);
             // Make existing sign-in cookies stop working immediately.
             await _userManager.UpdateSecurityStampAsync(user);
@@ -264,6 +317,13 @@ public class AdminController(
                 $"Your account has been suspended until {until:u}. Reason: {reason}. To appeal, contact {appealContact}."));
         }
 
+        if (targetIsPersonnel)
+        {
+            await _notificationService.NotifyAdminsAsync(null, "Personnel",
+                $"{targetEmail} was suspended until {until:u}. Their tickets stay assigned.",
+                "/Admin/Tickets");
+        }
+
         return RedirectToAction(nameof(Users));
     }
 
@@ -278,6 +338,7 @@ public class AdminController(
         }
 
         string? targetEmail = null;
+        var targetIsPersonnel = false;
 
         await AdminChangeLock.WaitAsync();
         try
@@ -316,6 +377,8 @@ public class AdminController(
             }
 
             user.IsDeactivated = true;
+            targetIsPersonnel = (await _userManager.GetRolesAsync(user))
+                .Any(Services.PersonnelAvailabilityService.IsPersonnelRole);
             await _userManager.UpdateAsync(user);
             await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
             // Make existing sign-in cookies stop working immediately.
@@ -341,10 +404,17 @@ public class AdminController(
                 $"Your account has been deactivated. Reason: {reason}. To appeal, contact {appealContact}."));
         }
 
+        if (targetIsPersonnel)
+        {
+            await _notificationService.NotifyAdminsAsync(null, "Personnel",
+                $"{targetEmail} was deactivated. Their tickets stay assigned.",
+                "/Admin/Tickets");
+        }
+
         return RedirectToAction(nameof(Users));
     }
 
-    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, bool? needsReview, DateTime? from, DateTime? to, string? search, string? sort, int page = 1)
+    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, bool? needsReview, bool? needsAssignment, DateTime? from, DateTime? to, string? search, string? sort, int page = 1)
     {
         const int pageSize = 20;
 
@@ -383,6 +453,10 @@ public class AdminController(
         {
             query = query.Where(t => t.NeedsReview == needsReview.Value);
         }
+        if (needsAssignment.HasValue)
+        {
+            query = query.Where(t => t.NeedsAssignment == needsAssignment.Value);
+        }
         if (from.HasValue)
         {
             query = query.Where(t => t.CreatedAt >= from.Value);
@@ -405,6 +479,7 @@ public class AdminController(
         {
             query = query
                 .OrderBy(t => t.AssigneeId != null)
+                .ThenByDescending(t => t.NeedsAssignment)
                 .ThenByDescending(t => t.NeedsReview)
                 .ThenByDescending(t => t.Priority)
                 .ThenByDescending(t => t.CreatedAt);
@@ -413,23 +488,19 @@ public class AdminController(
         var total = await query.CountAsync();
         var tickets = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-        var staff = new List<ApplicationUser>();
-        foreach (var role in new[] { "ITPersonnel", "MaintenancePersonnel" })
-        {
-            staff.AddRange(await _userManager.GetUsersInRoleAsync(role));
-        }
-        staff = staff.DistinctBy(u => u.Id).OrderBy(u => u.Email).ToList();
+        var staffOptions = await _routingService.GetStaffOptionsAsync();
 
         ViewBag.Total = total;
         ViewBag.Page = page;
         ViewBag.PageSize = pageSize;
         ViewBag.TotalPages = (int)Math.Ceiling(total / (double)pageSize);
-        ViewBag.Staff = staff;
+        ViewBag.StaffOptions = staffOptions;
         ViewBag.Status = status;
         ViewBag.Priority = priority;
         ViewBag.Category = category;
         ViewBag.AssigneeId = assigneeId;
         ViewBag.NeedsReview = needsReview;
+        ViewBag.NeedsAssignment = needsAssignment;
         ViewBag.From = from;
         ViewBag.To = to;
         ViewBag.Search = search;
@@ -440,11 +511,11 @@ public class AdminController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AssignTicket(int id, string? assigneeId)
+    public async Task<IActionResult> AssignTicket(int id, string? assigneeId, bool confirmOverride = false)
     {
         var admin = await _userManager.GetUserAsync(User);
         var result = await _ticketWorkflowService.AssignTicketAsync(
-            id, assigneeId, admin?.Id ?? string.Empty, User.Identity?.Name);
+            id, assigneeId, admin?.Id ?? string.Empty, User.Identity?.Name, confirmOverride);
 
         if (!result.Success)
         {

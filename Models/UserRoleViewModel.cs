@@ -11,4 +11,9 @@ public class UserRoleViewModel
     public DateTimeOffset? LockoutEnd { get; set; }
     public int InvalidReportCount { get; set; }
     public int HighRequestsLoweredCount { get; set; }
+    public bool IsPersonnel { get; set; }
+    public PersonnelAvailability Availability { get; set; }
+    public int? MaxOpenTickets { get; set; }
+    public int OpenTicketCount { get; set; }
+    public int EffectiveMaxOpenTickets { get; set; }
 }

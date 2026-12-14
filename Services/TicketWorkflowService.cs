@@ -16,6 +16,10 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
     private readonly NotificationService _notificationService = notificationService;
     private readonly UserManager<ApplicationUser> _userManager = userManager;
 
+    // Process-wide lock. This protects a single app instance only; multiple
+    // instances would still need a database-level serialization strategy.
+    private static readonly SemaphoreSlim AssignmentLock = new(1, 1);
+
     // Single source of truth for allowed status transitions.
     private static readonly Dictionary<TicketStatus, TicketStatus[]> AllowedTransitions = new()
     {
@@ -84,26 +88,8 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         });
         await _dbContext.SaveChangesAsync();
 
-        await _routingService.AssignAsync(ticket);
-
-        // Auto-routing is the only place Pending -> Assigned happens on create.
-        if (ticket.AssigneeId is not null && IsTransitionAllowed(ticket.Status, TicketStatus.Assigned))
-        {
-            var oldStatus = ticket.Status;
-            ticket.Status = TicketStatus.Assigned;
-            _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
-            {
-                TicketId = ticket.Id,
-                Status = TicketStatus.Assigned,
-                ChangedByUserId = reporter.Id,
-                ChangedAt = DateTime.UtcNow
-            });
-            await _dbContext.SaveChangesAsync();
-
-            await _auditService.Log(reporter.Id, "StatusChange", ticket.Id,
-                $"Ticket {ticket.TrackingNumber}: {oldStatus} -> {TicketStatus.Assigned} (auto-routing).",
-                ticket.ReporterId, reporter.Email, reporter.Email);
-        }
+        await TryAutoAssignTicketAsync(ticket.Id);
+        await _dbContext.Entry(ticket).ReloadAsync();
 
         // Re-check priority rule for this room/equipment key (may raise affected tickets).
         await _priorityService.RecheckAsync(ticket.RoomId, EquipmentKey.FromTicket(ticket));
@@ -125,52 +111,303 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         return ticket;
     }
 
-    public async Task<(bool Success, string? Error)> AssignTicketAsync(int ticketId, string? assigneeId, string actorId, string? actorName)
+    public async Task<(bool Success, string? Error)> AssignTicketAsync(
+        int ticketId,
+        string? assigneeId,
+        string actorId,
+        string? actorName,
+        bool confirmOverride = false)
     {
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
-        if (ticket is null)
+        if (string.IsNullOrWhiteSpace(assigneeId))
         {
-            return (false, "Ticket not found.");
+            return (false, "Select a person to assign.");
         }
 
-        var previousAssigneeId = ticket.AssigneeId;
-        ticket.AssigneeId = string.IsNullOrWhiteSpace(assigneeId) ? null : assigneeId;
+        TicketCategory? categoryToSweep = null;
+        string? error = null;
+        var success = false;
 
-        var oldStatus = ticket.Status;
-        var statusChanged = false;
-
-        // Assignment only changes status when the rules allow Pending -> Assigned.
-        if (!string.IsNullOrWhiteSpace(assigneeId) && IsTransitionAllowed(ticket.Status, TicketStatus.Assigned))
+        await AssignmentLock.WaitAsync();
+        try
         {
-            ticket.Status = TicketStatus.Assigned;
-            _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
+            var ownsTransaction = _dbContext.Database.CurrentTransaction is null;
+            await using var transaction = ownsTransaction
+                ? await _dbContext.Database.BeginTransactionAsync()
+                : null;
+
+            try
             {
-                TicketId = ticket.Id,
-                Status = TicketStatus.Assigned,
-                ChangedByUserId = actorId,
-                ChangedAt = DateTime.UtcNow
-            });
-            statusChanged = true;
+                var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+                if (ticket is null)
+                {
+                    error = "Ticket not found.";
+                }
+                else
+                {
+                    var assignee = await _userManager.FindByIdAsync(assigneeId);
+                    var role = RoutingService.GetRoleForCategory(ticket.Category);
+
+                    if (assignee is null)
+                    {
+                        error = "Assignee not found.";
+                    }
+                    else if (assignee.Id == ticket.ReporterId)
+                    {
+                        error = "A reporter cannot be assigned to their own ticket.";
+                    }
+                    else if (assignee.IsDeactivated)
+                    {
+                        error = "A deactivated person cannot be assigned.";
+                    }
+                    else if (SuspensionPolicy.IsSuspended(assignee, DateTimeOffset.UtcNow))
+                    {
+                        error = "A suspended person cannot be assigned.";
+                    }
+                    else if (!await _userManager.IsInRoleAsync(assignee, role))
+                    {
+                        error = $"This ticket requires {role}.";
+                    }
+                    else
+                    {
+                        var maxOpen = _routingService.GetEffectiveMaxOpenTickets(assignee);
+                        var openCount = await _routingService.GetOpenCountAsync(assignee.Id, ticket.Id);
+                        var availabilityBlocked = assignee.Availability != PersonnelAvailability.Available;
+                        var capacityBlocked = openCount >= maxOpen;
+
+                        if ((availabilityBlocked || capacityBlocked) && !confirmOverride)
+                        {
+                            var reasons = new List<string>();
+                            if (availabilityBlocked) reasons.Add($"availability is {assignee.Availability}");
+                            if (capacityBlocked) reasons.Add($"open tickets are {openCount}/{maxOpen}");
+                            error = $"Assignment needs confirmation: {string.Join("; ", reasons)}.";
+                        }
+                        else
+                        {
+                            var previousAssigneeId = ticket.AssigneeId;
+                            var oldStatus = ticket.Status;
+                            var statusChanged = false;
+
+                            ticket.AssigneeId = assignee.Id;
+                            ticket.NeedsAssignment = false;
+
+                            if (IsTransitionAllowed(ticket.Status, TicketStatus.Assigned))
+                            {
+                                ticket.Status = TicketStatus.Assigned;
+                                _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
+                                {
+                                    TicketId = ticket.Id,
+                                    Status = TicketStatus.Assigned,
+                                    ChangedByUserId = actorId,
+                                    ChangedAt = DateTime.UtcNow
+                                });
+                                statusChanged = true;
+                            }
+
+                            await _dbContext.SaveChangesAsync();
+
+                            var now = DateTime.UtcNow;
+                            await _dbContext.Users
+                                .Where(user => user.Id == assignee.Id)
+                                .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.LastAssignedAt, now));
+                            assignee.LastAssignedAt = now;
+
+                            var overrideText = availabilityBlocked || capacityBlocked
+                                ? $" Confirmed manual override: availability {assignee.Availability}, open tickets {openCount}/{maxOpen}."
+                                : string.Empty;
+                            await _auditService.Log(actorId, "Assign", ticket.Id,
+                                $"Ticket {ticket.TrackingNumber} reassigned from {previousAssigneeId ?? "unassigned"} to {assignee.Email}.{overrideText}",
+                                ticket.ReporterId, null, actorName);
+
+                            if (statusChanged)
+                            {
+                                await _auditService.Log(actorId, "StatusChange", ticket.Id,
+                                    $"Ticket {ticket.TrackingNumber}: {oldStatus} -> {TicketStatus.Assigned} (assignment).",
+                                    ticket.ReporterId, null, actorName);
+                                await _notificationService.NotifyAsync(ticket.ReporterId, ticket.Id, ticket.TrackingNumber,
+                                    $"Ticket {ticket.TrackingNumber} status changed to {TicketStatus.Assigned}.", $"/Tickets/Details/{ticket.Id}");
+                            }
+
+                            await NotifyAssignmentAsync(ticket, assignee, previousAssigneeId, actorId);
+                            categoryToSweep = ticket.Category;
+                            success = true;
+                        }
+                    }
+                }
+
+                if (ownsTransaction)
+                {
+                    await transaction!.CommitAsync();
+                }
+            }
+            catch
+            {
+                if (ownsTransaction)
+                {
+                    await transaction!.RollbackAsync();
+                }
+                throw;
+            }
         }
-
-        await _dbContext.SaveChangesAsync();
-
-        var assignee = string.IsNullOrWhiteSpace(assigneeId) ? null : await _userManager.FindByIdAsync(assigneeId);
-        await _auditService.Log(actorId, "Assign", ticket.Id,
-            $"Ticket {ticket.TrackingNumber} reassigned from {previousAssigneeId ?? "unassigned"} to {assignee?.Email ?? "unassigned"}.",
-            ticket.ReporterId, null, actorName);
-
-        if (statusChanged)
+        finally
         {
-            await _auditService.Log(actorId, "StatusChange", ticket.Id,
-                $"Ticket {ticket.TrackingNumber}: {oldStatus} -> {TicketStatus.Assigned} (assignment).",
-                ticket.ReporterId, null, actorName);
-            await _notificationService.NotifyAsync(ticket.ReporterId, ticket.Id, ticket.TrackingNumber,
-                $"Ticket {ticket.TrackingNumber} status changed to {TicketStatus.Assigned}.", $"/Tickets/Details/{ticket.Id}");
+            AssignmentLock.Release();
         }
 
-        await NotifyAssignmentAsync(ticket, assignee, previousAssigneeId, actorId);
-        return (true, null);
+        if (categoryToSweep.HasValue)
+        {
+            await SweepAsync(categoryToSweep);
+        }
+
+        return (success, error);
+    }
+
+    public async Task<bool> TryAutoAssignTicketAsync(int ticketId)
+    {
+        await AssignmentLock.WaitAsync();
+        try
+        {
+            var ownsTransaction = _dbContext.Database.CurrentTransaction is null;
+            await using var transaction = ownsTransaction
+                ? await _dbContext.Database.BeginTransactionAsync()
+                : null;
+
+            try
+            {
+                var ticket = await _dbContext.Tickets
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == ticketId);
+
+                if (ticket is null || ticket.AssigneeId is not null || ticket.Status != TicketStatus.Pending)
+                {
+                    if (ownsTransaction) await transaction!.CommitAsync();
+                    return false;
+                }
+
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    var candidate = await _routingService.SelectCandidateAsync(ticket);
+                    if (candidate is null)
+                    {
+                        var flagged = await _dbContext.Tickets
+                            .Where(t => t.Id == ticketId && t.AssigneeId == null && t.Status == TicketStatus.Pending)
+                            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.NeedsAssignment, true));
+
+                        if (flagged > 0 && !ticket.NeedsAssignment)
+                        {
+                            await _notificationService.NotifyAdminsAsync(ticket.Id, ticket.TrackingNumber,
+                                $"Ticket {ticket.TrackingNumber} needs assignment.", "/Admin/Tickets?needsAssignment=true");
+                        }
+
+                        if (ownsTransaction) await transaction!.CommitAsync();
+                        return false;
+                    }
+
+                    var now = DateTime.UtcNow;
+                    var affected = await _dbContext.Tickets
+                        .Where(t => t.Id == ticketId
+                            && t.AssigneeId == null
+                            && t.Status == TicketStatus.Pending)
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(t => t.AssigneeId, candidate.User.Id)
+                            .SetProperty(t => t.Status, TicketStatus.Assigned)
+                            .SetProperty(t => t.NeedsAssignment, false));
+
+                    if (affected == 0)
+                    {
+                        var current = await _dbContext.Tickets.AsNoTracking()
+                            .Where(t => t.Id == ticketId)
+                            .Select(t => new { t.AssigneeId, t.Status })
+                            .FirstOrDefaultAsync();
+                        if (current is not null && current.AssigneeId is not null)
+                        {
+                            if (ownsTransaction) await transaction!.CommitAsync();
+                            return false;
+                        }
+                        continue;
+                    }
+
+                    await _dbContext.Users
+                        .Where(user => user.Id == candidate.User.Id)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.LastAssignedAt, now));
+                    candidate.User.LastAssignedAt = now;
+
+                    _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
+                    {
+                        TicketId = ticket.Id,
+                        Status = TicketStatus.Assigned,
+                        ChangedByUserId = ticket.ReporterId,
+                        ChangedAt = now
+                    });
+                    await _dbContext.SaveChangesAsync();
+
+                    var role = RoutingService.GetRoleForCategory(ticket.Category);
+                    await _auditService.Log(null, "AutoAssign", ticket.Id,
+                        $"Ticket {ticket.TrackingNumber} auto-assigned to {candidate.User.Email} " +
+                        $"(automatic: {role}, fewest open tickets {candidate.OpenTickets}/{candidate.MaxOpenTickets}, oldest last assignment).",
+                        ticket.ReporterId, null, "System");
+                    await _auditService.Log(null, "StatusChange", ticket.Id,
+                        $"Ticket {ticket.TrackingNumber}: Pending -> Assigned (auto-assignment).",
+                        ticket.ReporterId, null, "System");
+
+                    await _notificationService.NotifyAsync(ticket.ReporterId, ticket.Id, ticket.TrackingNumber,
+                        $"Ticket {ticket.TrackingNumber} was assigned.", $"/Tickets/Details/{ticket.Id}");
+                    await _notificationService.NotifyAsync(candidate.User.Id, ticket.Id, ticket.TrackingNumber,
+                        $"Ticket {ticket.TrackingNumber} was assigned to you.", $"/Tickets/Details/{ticket.Id}");
+
+                    if (ownsTransaction) await transaction!.CommitAsync();
+                    return true;
+                }
+
+                var finallyFlagged = await _dbContext.Tickets
+                    .Where(t => t.Id == ticketId && t.AssigneeId == null && t.Status == TicketStatus.Pending)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.NeedsAssignment, true));
+                if (finallyFlagged > 0 && !ticket.NeedsAssignment)
+                {
+                    await _notificationService.NotifyAdminsAsync(ticket.Id, ticket.TrackingNumber,
+                        $"Ticket {ticket.TrackingNumber} needs assignment.", "/Admin/Tickets?needsAssignment=true");
+                }
+
+                if (ownsTransaction) await transaction!.CommitAsync();
+                return false;
+            }
+            catch
+            {
+                if (ownsTransaction)
+                {
+                    await transaction!.RollbackAsync();
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            AssignmentLock.Release();
+        }
+    }
+
+    public async Task SweepAsync(TicketCategory? category = null)
+    {
+        var query = _dbContext.Tickets
+            .AsNoTracking()
+            .Where(t => t.NeedsAssignment
+                && t.Status == TicketStatus.Pending
+                && t.AssigneeId == null);
+
+        if (category.HasValue)
+        {
+            query = query.Where(t => t.Category == category.Value);
+        }
+
+        var ticketIds = await query
+            .OrderByDescending(t => t.Priority)
+            .ThenBy(t => t.CreatedAt)
+            .Select(t => t.Id)
+            .ToListAsync();
+
+        foreach (var ticketId in ticketIds)
+        {
+            await TryAutoAssignTicketAsync(ticketId);
+        }
     }
 
     public async Task<(bool Success, string? Error)> ChangeStatusAsync(int ticketId, TicketStatus newStatus, string userId, string? note)
@@ -328,6 +565,8 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             await _notificationService.NotifyAsync(ticket.ReporterId, ticket.Id, ticket.TrackingNumber,
                 $"Ticket {ticket.TrackingNumber} was closed.", $"/Tickets/Details/{ticket.Id}");
         }
+
+        await SweepAsync(ticket.Category);
         return (true, null);
     }
 
@@ -451,6 +690,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
         var oldStatus = ticket.Status;
         ticket.Status = TicketStatus.InvalidSpam;
+        ticket.NeedsAssignment = false;
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
@@ -647,5 +887,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
         await _notificationService.NotifyAsync(ticket.ReporterId, ticket.Id, ticket.TrackingNumber,
             $"Ticket {ticket.TrackingNumber} was auto-closed.", $"/Tickets/Details/{ticket.Id}");
+
+        await SweepAsync(ticket.Category);
     }
 }

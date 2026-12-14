@@ -64,12 +64,14 @@ builder.Services.AddScoped<appdevPUPSCOUT.Services.PriorityService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.LookupCacheService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.AuditService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.NotificationService>();
+builder.Services.AddScoped<appdevPUPSCOUT.Services.PersonnelAvailabilityService>();
 builder.Services.AddSingleton<appdevPUPSCOUT.Services.ReportSubmissionLimiter>();
 builder.Services.AddSingleton<appdevPUPSCOUT.Services.IEmailQueue, appdevPUPSCOUT.Services.EmailQueue>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.EmailSenderBackgroundService>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.OtpCleanupService>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.SuspensionCleanupService>();
 builder.Services.AddHostedService<appdevPUPSCOUT.Services.AutoClosePendingVerificationService>();
+builder.Services.AddHostedService<appdevPUPSCOUT.Services.AssignmentSafetyNetService>();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {

@@ -6,6 +6,10 @@
 
 <h1>User Management</h1>
 
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
 @if (TempData["Error"] is string err)
 {
     <div class="alert alert-danger">@err</div>
@@ -29,6 +33,7 @@
             <th>Email</th>
             <th>Current Role</th>
             <th>Status</th>
+            <th>Availability</th>
             <th>Invalid Reports</th>
             <th>High requests lowered (current)</th>
             <th>Change Role</th>
@@ -59,6 +64,28 @@
                     else
                     {
                         <span class="badge bg-success">Active</span>
+                    }
+                </td>
+                <td>
+                    @if (user.IsPersonnel)
+                    {
+                        <form asp-action="ChangeAvailability" method="post" class="d-flex flex-column gap-1">
+                            <input type="hidden" name="userId" value="@user.UserId" />
+                            <select name="availability" class="form-select form-select-sm">
+                                @foreach (var availability in Enum.GetValues<appdevPUPSCOUT.Models.PersonnelAvailability>())
+                                {
+                                    <option value="@availability" selected="@(user.Availability == availability ? "selected" : null)">@availability</option>
+                                }
+                            </select>
+                            <input type="number" name="maxOpenTickets" min="1" class="form-control form-control-sm"
+                                   value="@user.MaxOpenTickets" placeholder="Default @user.EffectiveMaxOpenTickets" />
+                            <small>Open: @user.OpenTicketCount / @user.EffectiveMaxOpenTickets</small>
+                            <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="text-muted">n/a</span>
                     }
                 </td>
                 <td>

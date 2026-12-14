@@ -628,9 +628,10 @@ def ticket_form(
     other_name: str = "",
     urgency: str = "Low",
     urgency_reason: str = "",
+    category: str = "Facility",
 ) -> dict:
     return {
-        "Category": "Facility",
+        "Category": category,
         "BuildingId": str(location["building_id"]),
         "FloorId": str(location["floor_id"]),
         "RoomId": str(location["room_id"]),
@@ -1042,6 +1043,295 @@ def main() -> int:
             add("Admin login/access", "FAIL", f"GET /Admin/Users -> {admin_page.status}")
 
         admin_token = extract_token(admin_page.text)
+
+        it_users = sqlite_query(
+            main_db,
+            "SELECT u.Id, u.Email FROM AspNetUsers u "
+            "JOIN AspNetUserRoles ur ON ur.UserId=u.Id "
+            "JOIN AspNetRoles r ON r.Id=ur.RoleId "
+            "WHERE r.Name='ITPersonnel' ORDER BY u.Email LIMIT 1",
+        )
+        if not it_users:
+            add("A1 automatic assignment", "FAIL", "no ITPersonnel account exists in the source database")
+        else:
+            it_user = it_users[0]
+            prepare_user(main_db, it_user["Id"], STUDENT_PASSWORD, "ITPersonnel")
+            sqlite_execute(
+                main_db,
+                "UPDATE AspNetUsers SET Availability=1, MaxOpenTickets=5, IsDeactivated=0, LockoutEnd=NULL WHERE Id=?",
+                (it_user["Id"],),
+            )
+
+            change_response = main_session.post_form(
+                "/Admin/ChangeAvailability",
+                {
+                    "userId": it_user["Id"],
+                    "availability": "Available",
+                    "maxOpenTickets": "4",
+                    "__RequestVerificationToken": admin_token,
+                },
+                follow=False,
+            )
+            changed_rows = sqlite_query(
+                main_db,
+                "SELECT Availability, MaxOpenTickets FROM AspNetUsers WHERE Id=?",
+                (it_user["Id"],),
+            )
+            change_audit = sqlite_query(
+                main_db,
+                "SELECT Id FROM AuditLogs WHERE Action='AvailabilityChange' AND TargetUserId=? ORDER BY Id DESC LIMIT 1",
+                (it_user["Id"],),
+            )
+            if (
+                change_response.status == 302
+                and changed_rows
+                and changed_rows[0]["Availability"] == 1
+                and changed_rows[0]["MaxOpenTickets"] == 4
+                and change_audit
+            ):
+                add("A1 admin changes personnel availability", "PASS", "availability=Available; max=4; audit row found")
+            else:
+                add(
+                    "A1 admin changes personnel availability",
+                    "FAIL",
+                    f"status={change_response.status}; rows={changed_rows}; audit_rows={len(change_audit)}",
+                )
+
+            sqlite_execute(
+                main_db,
+                "UPDATE AspNetUsers SET Availability=0 WHERE Id<>? AND Id IN ("
+                "SELECT u.Id FROM AspNetUsers u "
+                "JOIN AspNetUserRoles ur ON ur.UserId=u.Id "
+                "JOIN AspNetRoles r ON r.Id=ur.RoleId WHERE r.Name='ITPersonnel')",
+                (it_user["Id"],),
+            )
+
+            student_session = Session("127.0.0.1", main_port)
+            login(student_session, STUDENT_EMAIL, STUDENT_PASSWORD)
+            token = get_token(student_session, "/Tickets/Create")
+            auto_response = student_session.post_form(
+                "/Tickets/Create",
+                ticket_form(
+                    room_a,
+                    room_a["equipment_id"],
+                    uuid.uuid4().hex,
+                    token,
+                    category="Hardware",
+                ),
+                follow=False,
+            )
+            auto_ticket_rows = sqlite_query(
+                main_db,
+                "SELECT Id, TrackingNumber, AssigneeId, Status, NeedsAssignment FROM Tickets "
+                "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? AND Category=0 ORDER BY Id DESC LIMIT 1",
+                (student["Id"], room_a["room_id"], room_a["equipment_id"]),
+            )
+            auto_ticket = auto_ticket_rows[0] if auto_ticket_rows else None
+            if (
+                auto_response.status == 302
+                and auto_ticket
+                and auto_ticket["AssigneeId"] == it_user["Id"]
+                and auto_ticket["Status"] == 1
+                and int(auto_ticket["NeedsAssignment"]) == 0
+            ):
+                add(
+                    "A1 automatic assignment picks available personnel",
+                    "PASS",
+                    f"ticket {auto_ticket['TrackingNumber']} assigned to {mask_email(it_user['Email'])}",
+                )
+            else:
+                add(
+                    "A1 automatic assignment picks available personnel",
+                    "FAIL",
+                    f"status={auto_response.status}; ticket={auto_ticket}",
+                )
+
+            student_availability = student_session.post_form(
+                "/Availability/Update",
+                {
+                    "availability": "Busy",
+                    "__RequestVerificationToken": get_token(student_session, "/Tickets/Create"),
+                },
+                follow=False,
+            )
+            if student_availability.status in (302, 403):
+                add("A1 non-personnel cannot change availability", "PASS", f"status={student_availability.status}")
+            else:
+                add(
+                    "A1 non-personnel cannot change availability",
+                    "FAIL",
+                    f"status={student_availability.status}",
+                )
+
+            personnel_session = Session("127.0.0.1", main_port)
+            login(personnel_session, it_user["Email"], STUDENT_PASSWORD)
+            availability_page = personnel_session.get("/Availability/Index", follow=False)
+            if availability_page.status == 200 and "My Availability" in availability_page.text:
+                add("A1 personnel availability page", "PASS", "GET /Availability/Index -> 200")
+            else:
+                add("A1 personnel availability page", "FAIL", f"GET /Availability/Index -> {availability_page.status}")
+
+            self_change = personnel_session.post_form(
+                "/Availability/Update",
+                {
+                    "availability": "Busy",
+                    "__RequestVerificationToken": extract_token(availability_page.text),
+                },
+                follow=False,
+            )
+            self_rows = sqlite_query(
+                main_db,
+                "SELECT Availability FROM AspNetUsers WHERE Id=?",
+                (it_user["Id"],),
+            )
+            self_audit = sqlite_query(
+                main_db,
+                "SELECT Id FROM AuditLogs WHERE Action='AvailabilityChange' AND TargetUserId=? ORDER BY Id DESC LIMIT 1",
+                (it_user["Id"],),
+            )
+            if self_change.status == 302 and self_rows and self_rows[0]["Availability"] == 2 and self_audit:
+                add("A1 personnel update own availability", "PASS", "availability=Busy; audit row found")
+            else:
+                add(
+                    "A1 personnel update own availability",
+                    "FAIL",
+                    f"status={self_change.status}; rows={self_rows}; audit_rows={len(self_audit)}",
+                )
+
+            if auto_ticket:
+                still_assigned = sqlite_query(
+                    main_db,
+                    "SELECT AssigneeId, Status FROM Tickets WHERE Id=?",
+                    (auto_ticket["Id"],),
+                )[0]
+                if still_assigned["AssigneeId"] == it_user["Id"] and still_assigned["Status"] == 1:
+                    add("A1 OffDuty or Busy does not move tickets", "PASS", "existing assignment unchanged")
+                else:
+                    add(
+                        "A1 OffDuty or Busy does not move tickets",
+                        "FAIL",
+                        f"ticket now {dict(still_assigned)}",
+                    )
+
+            token = get_token(student_session, "/Tickets/Create")
+            waiting_response = student_session.post_form(
+                "/Tickets/Create",
+                ticket_form(
+                    room_a,
+                    room_a["equipment_id"],
+                    uuid.uuid4().hex,
+                    token,
+                    category="Hardware",
+                ),
+                follow=False,
+            )
+            waiting_rows = sqlite_query(
+                main_db,
+                "SELECT Id, TrackingNumber, AssigneeId, Status, NeedsAssignment FROM Tickets "
+                "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? AND Category=0 ORDER BY Id DESC LIMIT 1",
+                (student["Id"], room_a["room_id"], room_a["equipment_id"]),
+            )
+            waiting_ticket = waiting_rows[0] if waiting_rows else None
+            if (
+                waiting_response.status == 302
+                and waiting_ticket
+                and waiting_ticket["AssigneeId"] is None
+                and int(waiting_ticket["NeedsAssignment"]) == 1
+            ):
+                add("A1 no candidate flags ticket", "PASS", f"ticket {waiting_ticket['TrackingNumber']} flagged")
+            else:
+                add(
+                    "A1 no candidate flags ticket",
+                    "FAIL",
+                    f"status={waiting_response.status}; ticket={waiting_ticket}",
+                )
+
+            if waiting_ticket:
+                assignment_filter = main_session.get("/Admin/Tickets?needsAssignment=true", follow=False)
+                if (
+                    assignment_filter.status == 200
+                    and waiting_ticket["TrackingNumber"] in assignment_filter.text
+                    and "needs assignment" in assignment_filter.text
+                ):
+                    add("A1 needs-assignment filter and badge", "PASS", "flagged ticket and badge visible")
+                else:
+                    add(
+                        "A1 needs-assignment filter and badge",
+                        "FAIL",
+                        f"status={assignment_filter.status}; tracking={'tracking' if waiting_ticket['TrackingNumber'] in assignment_filter.text else 'missing'}; badge={'needs assignment' in assignment_filter.text}",
+                    )
+
+                all_tickets = main_session.get("/Admin/Tickets", follow=False)
+                load_visible = bool(re.search(r"Busy\s*(?:,|·)\s*\d+/4", all_tickets.text))
+                if (
+                    all_tickets.status == 200
+                    and it_user["Email"] in all_tickets.text
+                    and load_visible
+                ):
+                    add("A1 admin shows assignee availability and load", "PASS", "email, Busy, and open/max visible")
+                else:
+                    add(
+                        "A1 admin shows assignee availability and load",
+                        "FAIL",
+                        f"status={all_tickets.status}; email={it_user['Email'] in all_tickets.text}; load={load_visible}",
+                    )
+
+                override_required = main_session.post_form(
+                    "/Admin/AssignTicket",
+                    {
+                        "id": str(waiting_ticket["Id"]),
+                        "assigneeId": it_user["Id"],
+                        "__RequestVerificationToken": admin_token,
+                    },
+                    follow=True,
+                )
+                waiting_after_reject = sqlite_query(
+                    main_db,
+                    "SELECT AssigneeId FROM Tickets WHERE Id=?",
+                    (waiting_ticket["Id"],),
+                )[0]["AssigneeId"]
+                if "needs confirmation" in override_required.text.lower() and waiting_after_reject is None:
+                    add("A1 manual override requires confirmation", "PASS", "Busy assignment rejected without confirmation")
+                else:
+                    add(
+                        "A1 manual override requires confirmation",
+                        "FAIL",
+                        f"status={override_required.status}; message={'needs confirmation' in override_required.text.lower()}; assignee={waiting_after_reject}",
+                    )
+
+                override_response = main_session.post_form(
+                    "/Admin/AssignTicket",
+                    {
+                        "id": str(waiting_ticket["Id"]),
+                        "assigneeId": it_user["Id"],
+                        "confirmOverride": "true",
+                        "__RequestVerificationToken": admin_token,
+                    },
+                    follow=False,
+                )
+                override_row = sqlite_query(
+                    main_db,
+                    "SELECT AssigneeId, NeedsAssignment FROM Tickets WHERE Id=?",
+                    (waiting_ticket["Id"],),
+                )[0]
+                override_audit = sqlite_query(
+                    main_db,
+                    "SELECT Id, Details FROM AuditLogs WHERE Action='Assign' AND TicketId=? AND Details LIKE '%Confirmed manual override%' ORDER BY Id DESC LIMIT 1",
+                    (waiting_ticket["Id"],),
+                )
+                if (
+                    override_response.status == 302
+                    and override_row["AssigneeId"] == it_user["Id"]
+                    and int(override_row["NeedsAssignment"]) == 0
+                    and override_audit
+                ):
+                    add("A1 manual override assigns and audits", "PASS", "override accepted; audit row found")
+                else:
+                    add(
+                        "A1 manual override assigns and audits",
+                        "FAIL",
+                        f"status={override_response.status}; row={dict(override_row)}; audit_rows={len(override_audit)}",
+                    )
 
         if high_ticket:
             review_page = main_session.get("/Admin/Tickets?needsReview=true", follow=False)

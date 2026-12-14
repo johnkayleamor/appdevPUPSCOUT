@@ -6,3 +6,8 @@ public enum TicketStatus
 {
     Pending, Assigned, InProgress, PendingVerification, Closed, InvalidSpam
 }
+
+public enum PersonnelAvailability
+{
+    OffDuty, Available, Busy
+}

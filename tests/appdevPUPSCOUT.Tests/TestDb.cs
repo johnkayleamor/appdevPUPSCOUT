@@ -30,6 +30,7 @@ public sealed class TestDb : IAsyncDisposable
     private readonly ServiceProvider _provider;
     private readonly IServiceScope _scope;
     private readonly SqliteConnection _connection;
+    private readonly string? _databasePath;
 
     public ApplicationDbContext Db { get; }
     public UserManager<ApplicationUser> UserManager { get; }
@@ -38,20 +39,43 @@ public sealed class TestDb : IAsyncDisposable
     public NotificationService NotificationService { get; }
     public PriorityService PriorityService { get; }
     public RoutingService RoutingService { get; }
+    public PersonnelAvailabilityService AvailabilityService { get; }
     public TicketWorkflowService Workflow { get; }
     public IEmailQueue EmailQueue { get; } = new TestEmailQueue();
     public IConfiguration Configuration { get; }
     public TestWebHostEnvironment Environment { get; } = new();
     public IServiceScopeFactory ScopeFactory => _provider.GetRequiredService<IServiceScopeFactory>();
 
-    public TestDb()
+    public TestDb() : this(useFileDatabase: false)
     {
-        _connection = new SqliteConnection("Data Source=:memory:");
-        _connection.Open();
+    }
+
+    public TestDb(bool useFileDatabase)
+    {
+        if (useFileDatabase)
+        {
+            _databasePath = Path.Combine(Path.GetTempPath(), $"pupscout-tests-{Guid.NewGuid():N}.db");
+            _connection = new SqliteConnection();
+        }
+        else
+        {
+            _connection = new SqliteConnection("Data Source=:memory:");
+            _connection.Open();
+        }
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(_connection));
+        services.AddDbContext<ApplicationDbContext>(options =>
+        {
+            if (_databasePath is null)
+            {
+                options.UseSqlite(_connection);
+            }
+            else
+            {
+                options.UseSqlite($"Data Source={_databasePath};Default Timeout=30");
+            }
+        });
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.Password.RequireDigit = false;
@@ -76,7 +100,7 @@ public sealed class TestDb : IAsyncDisposable
         AuditService = new AuditService(Db);
         NotificationService = new NotificationService(Db, UserManager, EmailQueue, NullLogger<NotificationService>.Instance);
         PriorityService = new PriorityService(Db, Configuration, AuditService);
-        RoutingService = new RoutingService(UserManager, Db, AuditService, NotificationService);
+        RoutingService = new RoutingService(UserManager, Db, Configuration);
         Workflow = new TicketWorkflowService(
             Db,
             new TrackingNumberGenerator(),
@@ -85,6 +109,12 @@ public sealed class TestDb : IAsyncDisposable
             AuditService,
             NotificationService,
             UserManager);
+        AvailabilityService = new PersonnelAvailabilityService(
+            Db,
+            UserManager,
+            AuditService,
+            NotificationService,
+            Workflow);
     }
 
     public async Task<ApplicationUser> CreateUserAsync(string email, params string[] roles)
@@ -114,6 +144,39 @@ public sealed class TestDb : IAsyncDisposable
         }
 
         return user;
+    }
+
+    public async Task<ApplicationUser> CreatePersonnelAsync(
+        string email,
+        string role,
+        PersonnelAvailability availability = PersonnelAvailability.Available,
+        int? maxOpenTickets = null)
+    {
+        var user = await CreateUserAsync(email, role);
+        user.Availability = availability;
+        user.MaxOpenTickets = maxOpenTickets;
+        await UserManager.UpdateAsync(user);
+        return user;
+    }
+
+    public IServiceScope CreateServiceScope() => _provider.CreateScope();
+
+    public TicketWorkflowService CreateWorkflowForScope(IServiceScope scope)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var audit = new AuditService(db);
+        var notifications = new NotificationService(db, userManager, EmailQueue, NullLogger<NotificationService>.Instance);
+        var routing = new RoutingService(userManager, db, Configuration);
+        var priority = new PriorityService(db, Configuration, audit);
+        return new TicketWorkflowService(
+            db,
+            new TrackingNumberGenerator(),
+            routing,
+            priority,
+            audit,
+            notifications,
+            userManager);
     }
 
     public async Task<LocationSeed> CreateRoomAsync(
@@ -152,7 +215,9 @@ public sealed class TestDb : IAsyncDisposable
         string? trackingNumber = null,
         TicketPriority? suggestedPriority = null,
         string? suggestedPriorityReason = null,
-        bool needsReview = false)
+        bool needsReview = false,
+        bool needsAssignment = false,
+        DateTime? createdAt = null)
     {
         var ticket = new Ticket
         {
@@ -167,9 +232,10 @@ public sealed class TestDb : IAsyncDisposable
             SuggestedPriority = suggestedPriority ?? priority,
             SuggestedPriorityReason = suggestedPriorityReason,
             NeedsReview = needsReview,
+            NeedsAssignment = needsAssignment,
             PriorityIsManual = priorityIsManual,
             AssigneeId = assignee?.Id,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = createdAt ?? DateTime.UtcNow
         };
 
         Db.Tickets.Add(ticket);
@@ -189,7 +255,8 @@ public sealed class TestDb : IAsyncDisposable
         string? trackingNumber = null,
         TicketPriority? suggestedPriority = null,
         string? suggestedPriorityReason = null,
-        bool needsReview = false)
+        bool needsReview = false,
+        bool needsAssignment = false)
     {
         var cleanedOtherName = EquipmentKey.CleanOtherName(otherName);
         var ticket = new Ticket
@@ -207,6 +274,7 @@ public sealed class TestDb : IAsyncDisposable
             SuggestedPriority = suggestedPriority ?? priority,
             SuggestedPriorityReason = suggestedPriorityReason,
             NeedsReview = needsReview,
+            NeedsAssignment = needsAssignment,
             PriorityIsManual = priorityIsManual,
             AssigneeId = assignee?.Id,
             CreatedAt = DateTime.UtcNow
@@ -262,6 +330,8 @@ public sealed class TestDb : IAsyncDisposable
             AuditService,
             Workflow,
             NotificationService,
+            RoutingService,
+            AvailabilityService,
             new LookupCacheService(Db, new MemoryCache(new MemoryCacheOptions())),
             Configuration,
             NullLogger<AdminController>.Instance,
@@ -290,6 +360,12 @@ public sealed class TestDb : IAsyncDisposable
         _scope.Dispose();
         await _provider.DisposeAsync();
         await _connection.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+
+        if (_databasePath is not null && File.Exists(_databasePath))
+        {
+            File.Delete(_databasePath);
+        }
     }
 }
 
