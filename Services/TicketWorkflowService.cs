@@ -35,8 +35,22 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
     public async Task<Ticket> CreateAsync(TicketCreateViewModel model, ApplicationUser reporter)
     {
+        if (!PriorityService.TryParseUrgency(model.Urgency, out var suggestedPriority))
+        {
+            throw new ArgumentException("Urgency must be Low, Medium, or High.", nameof(model));
+        }
+
+        if (suggestedPriority == TicketPriority.High
+            && !PriorityService.IsValidUrgencyReason(model.UrgencyReason))
+        {
+            throw new ArgumentException("High urgency requires a reason of 10 to 200 characters.", nameof(model));
+        }
+
         var isOtherEquipment = model.IsOtherEquipment;
         var otherEquipmentName = isOtherEquipment ? EquipmentKey.CleanOtherName(model.OtherEquipmentName) : null;
+        var urgencyReason = suggestedPriority == TicketPriority.High
+            ? PriorityService.CleanUrgencyReason(model.UrgencyReason)
+            : null;
 
         var ticket = new Ticket
         {
@@ -51,7 +65,10 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             Description = model.Description,
             ReporterId = reporter.Id,
             Status = TicketStatus.Pending,
-            Source = NormalizeSource(model.Source)
+            Source = NormalizeSource(model.Source),
+            SuggestedPriority = suggestedPriority,
+            SuggestedPriorityReason = urgencyReason,
+            NeedsReview = suggestedPriority == TicketPriority.High
         };
 
         ticket.Priority = await _priorityService.CalculateAsync(ticket);
@@ -90,14 +107,20 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
         // Re-check priority rule for this room/equipment key (may raise affected tickets).
         await _priorityService.RecheckAsync(ticket.RoomId, EquipmentKey.FromTicket(ticket));
-        await _auditService.Log(reporter.Id, "Create", ticket.Id, $"Ticket {ticket.TrackingNumber} created.", reporter.Id, reporter.Email, reporter.Email);
+        var reviewText = ticket.NeedsReview ? " High urgency; needs review." : string.Empty;
+        await _auditService.Log(reporter.Id, "Create", ticket.Id,
+            $"Ticket {ticket.TrackingNumber} created. Suggested {ticket.SuggestedPriority}; priority {ticket.Priority}.{reviewText}",
+            reporter.Id, reporter.Email, reporter.Email);
 
         var admins = await _userManager.GetUsersInRoleAsync("Admin");
+        var adminMessage = ticket.NeedsReview
+            ? $"New report {ticket.TrackingNumber} submitted. High urgency; needs review."
+            : $"New report {ticket.TrackingNumber} submitted.";
         foreach (var admin in admins)
         {
             if (admin.Id == reporter.Id) continue;
             await _notificationService.NotifyAsync(admin.Id, ticket.Id, ticket.TrackingNumber,
-                $"New report {ticket.TrackingNumber} submitted.", $"/Tickets/Details/{ticket.Id}");
+                adminMessage, $"/Tickets/Details/{ticket.Id}");
         }
         return ticket;
     }

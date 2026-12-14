@@ -30,6 +30,7 @@
             <th>Current Role</th>
             <th>Status</th>
             <th>Invalid Reports</th>
+            <th>High requests lowered (current)</th>
             <th>Change Role</th>
             <th>Actions</th>
         </tr>
@@ -70,6 +71,7 @@
                         @user.InvalidReportCount
                     }
                 </td>
+                <td>@user.HighRequestsLoweredCount</td>
                 <td>
                     <form asp-action="ChangeRole" method="post" class="d-flex gap-2">
                         <input type="hidden" name="userId" value="@user.UserId" />

@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using appdevPUPSCOUT.Data;
 using appdevPUPSCOUT.Models;
+using appdevPUPSCOUT.Services;
 
 namespace appdevPUPSCOUT.Controllers;
 
@@ -643,6 +644,7 @@ public class TicketsController(
         }
 
         await ValidateLocationAsync(model);
+        ValidateUrgency(model);
 
         if (!ModelState.IsValid)
         {
@@ -707,6 +709,32 @@ public class TicketsController(
 
         TempData["Message"] = $"Report submitted. Tracking: {ticket.TrackingNumber}";
         return RedirectToAction("Index", "Home");
+    }
+
+    private void ValidateUrgency(TicketCreateViewModel model)
+    {
+        if (!PriorityService.TryParseUrgency(model.Urgency, out var urgency))
+        {
+            ModelState.AddModelError(nameof(model.Urgency), "Urgency must be Low, Medium, or High.");
+            return;
+        }
+
+        model.Urgency = urgency.ToString();
+
+        if (urgency != TicketPriority.High)
+        {
+            model.UrgencyReason = null;
+            return;
+        }
+
+        if (!PriorityService.IsValidUrgencyReason(model.UrgencyReason))
+        {
+            ModelState.AddModelError(nameof(model.UrgencyReason),
+                "High urgency requires a reason of 10 to 200 characters without angle brackets or control characters.");
+            return;
+        }
+
+        model.UrgencyReason = PriorityService.CleanUrgencyReason(model.UrgencyReason);
     }
 
     private async Task ValidateLocationAsync(TicketCreateViewModel model)

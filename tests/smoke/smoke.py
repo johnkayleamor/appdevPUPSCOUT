@@ -626,6 +626,8 @@ def ticket_form(
     token: str,
     is_other: bool = False,
     other_name: str = "",
+    urgency: str = "Low",
+    urgency_reason: str = "",
 ) -> dict:
     return {
         "Category": "Facility",
@@ -636,6 +638,8 @@ def ticket_form(
         "IsOtherEquipment": "true" if is_other else "false",
         "OtherEquipmentName": other_name,
         "Description": "Smoke test ticket description with enough length.",
+        "Urgency": urgency,
+        "UrgencyReason": urgency_reason,
         "Source": "List",
         "FormToken": form_token,
         "__RequestVerificationToken": token,
@@ -914,6 +918,122 @@ def main() -> int:
         else:
             add("L5 automatic priority audit", "FAIL", f"expected 3 automatic audit rows, found {len(automatic_logs)}")
 
+        high_reason = "Smoke high urgency reason for review."
+        token = get_token(main_session, "/Tickets/Create")
+        high_response = main_session.post_form(
+            "/Tickets/Create",
+            ticket_form(
+                room_b,
+                room_b["equipment_id"],
+                uuid.uuid4().hex,
+                token,
+                urgency="High",
+                urgency_reason=f"  {high_reason}  ",
+            ),
+            follow=False,
+        )
+        high_ticket = sqlite_query(
+            main_db,
+            "SELECT Id, Priority, SuggestedPriority, SuggestedPriorityReason, NeedsReview, TrackingNumber "
+            "FROM Tickets WHERE ReporterId=? AND RoomId=? AND EquipmentId=? ORDER BY Id DESC LIMIT 1",
+            (student["Id"], room_b["room_id"], room_b["equipment_id"]),
+        )
+        high_ticket = high_ticket[0] if high_ticket else None
+        if (
+            high_response.status == 302
+            and high_ticket
+            and high_ticket["Priority"] == 2
+            and high_ticket["SuggestedPriority"] == 2
+            and high_ticket["SuggestedPriorityReason"] == high_reason
+            and int(high_ticket["NeedsReview"]) == 1
+        ):
+            add("L5 high urgency needs review", "PASS", "High ticket stored with trimmed reason and NeedsReview=true")
+        else:
+            add(
+                "L5 high urgency needs review",
+                "FAIL",
+                f"status={high_response.status}; ticket={high_ticket}",
+            )
+
+        if high_ticket:
+            reporter_detail = main_session.get(f"/Tickets/Details/{high_ticket['Id']}", follow=False)
+            if reporter_detail.status == 200 and "Suggested urgency" not in reporter_detail.text and high_reason not in reporter_detail.text:
+                add("L5 reporter cannot see urgency reason", "PASS", "reporter details hide suggested urgency and reason")
+            else:
+                add(
+                    "L5 reporter cannot see urgency reason",
+                    "FAIL",
+                    f"status={reporter_detail.status}; suggested={('Suggested urgency' in reporter_detail.text)}; reason={high_reason in reporter_detail.text}",
+                )
+
+        count_before_urgency_validation = sqlite_query(
+            main_db, "SELECT COUNT(*) AS n FROM Tickets WHERE ReporterId=?", (student["Id"],)
+        )[0]["n"]
+        invalid_urgency_cases = [
+            ("L5 high urgency short reason rejected", "High", "short", "High urgency requires a reason"),
+            ("L5 high urgency markup reason rejected", "High", "<b>unsafe</b> urgency reason", "High urgency requires a reason"),
+            ("L5 Critical urgency rejected", "Critical", "", "Urgency must be Low, Medium, or High."),
+            ("L5 numeric urgency rejected", "1", "", "Urgency must be Low, Medium, or High."),
+        ]
+        for name, urgency, reason, expected in invalid_urgency_cases:
+            token = get_token(main_session, "/Tickets/Create")
+            response = main_session.post_form(
+                "/Tickets/Create",
+                ticket_form(
+                    room_a,
+                    room_a["equipment_id"],
+                    uuid.uuid4().hex,
+                    token,
+                    urgency=urgency,
+                    urgency_reason=reason,
+                ),
+                follow=False,
+            )
+            rejected = response.status == 200 and expected in response.text
+            add(name, "PASS" if rejected else "FAIL", f"status={response.status}; expected message present={expected in response.text}")
+
+        count_after_urgency_validation = sqlite_query(
+            main_db, "SELECT COUNT(*) AS n FROM Tickets WHERE ReporterId=?", (student["Id"],)
+        )[0]["n"]
+        if count_after_urgency_validation == count_before_urgency_validation:
+            add("L5 invalid urgency not persisted", "PASS", "ticket count unchanged after rejected urgency")
+        else:
+            add("L5 invalid urgency not persisted", "FAIL", "ticket count changed after rejected urgency")
+
+        token = get_token(main_session, "/Tickets/Create")
+        low_reason_response = main_session.post_form(
+            "/Tickets/Create",
+            ticket_form(
+                room_b,
+                room_b["equipment_id"],
+                uuid.uuid4().hex,
+                token,
+                urgency="Low",
+                urgency_reason="This reason should be ignored for Low urgency.",
+            ),
+            follow=False,
+        )
+        low_reason_ticket = sqlite_query(
+            main_db,
+            "SELECT Id, SuggestedPriority, SuggestedPriorityReason FROM Tickets "
+            "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? ORDER BY Id DESC LIMIT 1",
+            (student["Id"], room_b["room_id"], room_b["equipment_id"]),
+        )
+        low_reason_ticket = low_reason_ticket[0] if low_reason_ticket else None
+        if (
+            low_reason_response.status == 302
+            and low_reason_ticket
+            and low_reason_ticket["SuggestedPriority"] == 0
+            and low_reason_ticket["SuggestedPriorityReason"] is None
+        ):
+            add("L5 Low urgency ignores reason", "PASS", "Low ticket stored with no reason")
+        else:
+            add(
+                "L5 Low urgency ignores reason",
+                "FAIL",
+                f"status={low_reason_response.status}; ticket={low_reason_ticket}",
+            )
+
         login(main_session, ADMIN_EMAIL, ADMIN_PASSWORD)
         admin_page = main_session.get("/Admin/Users", follow=False)
         if admin_page.status == 200:
@@ -922,6 +1042,80 @@ def main() -> int:
             add("Admin login/access", "FAIL", f"GET /Admin/Users -> {admin_page.status}")
 
         admin_token = extract_token(admin_page.text)
+
+        if high_ticket:
+            review_page = main_session.get("/Admin/Tickets?needsReview=true", follow=False)
+            if (
+                review_page.status == 200
+                and high_ticket["TrackingNumber"] in review_page.text
+                and "needs review" in review_page.text
+            ):
+                add("L5 admin needs-review filter and badge", "PASS", "needs-review filter shows badge and ticket")
+            else:
+                add(
+                    "L5 admin needs-review filter and badge",
+                    "FAIL",
+                    f"status={review_page.status}; tracking={high_ticket['TrackingNumber'] in review_page.text}; badge={'needs review' in review_page.text}",
+                )
+
+            admin_detail = main_session.get(f"/Tickets/Details/{high_ticket['Id']}", follow=False)
+            if (
+                admin_detail.status == 200
+                and "Suggested urgency" in admin_detail.text
+                and high_reason in admin_detail.text
+            ):
+                add("L5 admin sees suggested urgency", "PASS", "admin details show suggested urgency and reason")
+            else:
+                add(
+                    "L5 admin sees suggested urgency",
+                    "FAIL",
+                    f"status={admin_detail.status}; suggested={'Suggested urgency' in admin_detail.text}; reason={high_reason in admin_detail.text}",
+                )
+
+            review_response = main_session.post_form(
+                "/Admin/ChangePriority",
+                {
+                    "id": str(high_ticket["Id"]),
+                    "priority": "High",
+                    "__RequestVerificationToken": admin_token,
+                },
+                follow=False,
+            )
+            review_row = sqlite_query(
+                main_db,
+                "SELECT Priority, PriorityIsManual, NeedsReview FROM Tickets WHERE Id=?",
+                (high_ticket["Id"],),
+            )[0]
+            review_logs = sqlite_query(
+                main_db,
+                "SELECT Id, Details FROM AuditLogs WHERE Action='ReviewPriority' AND AdminId=? AND TicketId=? ORDER BY Id DESC LIMIT 1",
+                (admin["Id"], high_ticket["Id"]),
+            )
+            if (
+                review_response.status == 302
+                and review_row["Priority"] == 2
+                and int(review_row["PriorityIsManual"]) == 1
+                and int(review_row["NeedsReview"]) == 0
+                and review_logs
+            ):
+                add("L5 review confirms priority and clears flag", "PASS", "status=302; ReviewPriority audit; flag cleared")
+            else:
+                add(
+                    "L5 review confirms priority and clears flag",
+                    "FAIL",
+                    f"status={review_response.status}; row={dict(review_row)}; audit_rows={len(review_logs)}",
+                )
+
+            cleared_page = main_session.get("/Admin/Tickets?needsReview=true", follow=False)
+            if cleared_page.status == 200 and high_ticket["TrackingNumber"] not in cleared_page.text:
+                add("L5 reviewed ticket leaves needs-review filter", "PASS", "ticket absent after review")
+            else:
+                add(
+                    "L5 reviewed ticket leaves needs-review filter",
+                    "FAIL",
+                    f"status={cleared_page.status}; tracking still present={high_ticket['TrackingNumber'] in cleared_page.text}",
+                )
+
         invalid_role = main_session.post_form(
             "/Admin/ChangeRole",
             {

@@ -19,6 +19,23 @@
     </div>
 
     <div class="mb-3">
+        <label asp-for="Urgency" class="form-label">Urgency</label>
+        <select asp-for="Urgency" class="form-select" id="Urgency">
+            <option value="Low" selected="@(Model.Urgency == "Low" ? "selected" : null)">Low - minor or cosmetic; no class or work impact</option>
+            <option value="Medium" selected="@(Model.Urgency == "Medium" ? "selected" : null)">Medium - noticeable issue, but class or work can continue</option>
+            <option value="High" selected="@(Model.Urgency == "High" ? "selected" : null)">High - safety hazard, or stops a class or work</option>
+        </select>
+        <div class="form-text">Choose how urgent this is. Default is Medium.</div>
+        <span asp-validation-for="Urgency" class="text-danger"></span>
+    </div>
+    <div class="mb-3 d-none" id="urgencyReasonGroup">
+        <label asp-for="UrgencyReason" class="form-label">High urgency reason</label>
+        <input asp-for="UrgencyReason" class="form-control" maxlength="200" minlength="10" autocomplete="off" />
+        <div class="form-text">Required for High: 10 to 200 characters, plain text.</div>
+        <span asp-validation-for="UrgencyReason" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
         <label class="form-label">Building</label>
         <select asp-for="BuildingId" class="form-select" id="BuildingId">
             <option value="0">Select building</option>
@@ -123,6 +140,24 @@
                 button.disabled = false;
                 button.textContent = 'Submit Report';
             });
+        })();
+    </script>
+    <script nonce="@cspNonce">
+        (function () {
+            const urgency = document.getElementById('Urgency');
+            const reasonGroup = document.getElementById('urgencyReasonGroup');
+            const reason = document.getElementById('UrgencyReason');
+            if (!urgency || !reasonGroup || !reason) return;
+
+            function syncUrgencyReason() {
+                const isHigh = urgency.value === 'High';
+                reasonGroup.classList.toggle('d-none', !isHigh);
+                reason.required = isHigh;
+                if (!isHigh) reason.value = '';
+            }
+
+            urgency.addEventListener('change', syncUrgencyReason);
+            syncUrgencyReason();
         })();
     </script>
     <script nonce="@cspNonce">

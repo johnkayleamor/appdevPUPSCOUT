@@ -64,6 +64,11 @@ python tests/smoke/smoke.py
   IDs, empty/script Other names, Other plus a real ID, and Other names that
   match an existing item; it also ignores posted file fields.
 - The old `/Tickets/Photo/{id}` URL returns 404.
+- Reporter urgency validates Low/Medium/High, rejects Critical/numeric values and
+  invalid High reasons, ignores Low/Medium reasons, and marks High for review.
+- Reporters cannot see suggested urgency or the High reason; admins can see both.
+- The admin needs-review filter/badge works, and reviewing a ticket clears the
+  flag with a `ReviewPriority` audit row even when priority is unchanged.
 - Invalid role and missing-user role changes are blocked and audited.
 - Automatic and manual priority changes are audited.
 - The source database hash is unchanged after the run.

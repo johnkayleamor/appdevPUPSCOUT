@@ -10,4 +10,5 @@ public class UserRoleViewModel
     public bool IsDeactivated { get; set; }
     public DateTimeOffset? LockoutEnd { get; set; }
     public int InvalidReportCount { get; set; }
+    public int HighRequestsLoweredCount { get; set; }
 }

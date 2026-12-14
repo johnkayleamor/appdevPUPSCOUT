@@ -55,6 +55,12 @@ public class AdminController(
         {
             var roles = await _userManager.GetRolesAsync(user);
             var invalidCount = await _dbContext.Tickets.CountAsync(t => t.ReporterId == user.Id && t.Status == TicketStatus.InvalidSpam);
+            var loweredHighCount = await _dbContext.Tickets.CountAsync(t =>
+                t.ReporterId == user.Id
+                && t.SuggestedPriority == TicketPriority.High
+                && t.Priority < TicketPriority.High
+                && t.PriorityIsManual
+                && t.Status != TicketStatus.InvalidSpam);
             model.Add(new UserRoleViewModel
             {
                 UserId = user.Id,
@@ -64,7 +70,8 @@ public class AdminController(
                 SelectedRole = Services.RoleAssignment.GetSingleRole(roles.ToList()),
                 IsDeactivated = user.IsDeactivated,
                 LockoutEnd = user.LockoutEnd,
-                InvalidReportCount = invalidCount
+                InvalidReportCount = invalidCount,
+                HighRequestsLoweredCount = loweredHighCount
             });
         }
 
@@ -337,7 +344,7 @@ public class AdminController(
         return RedirectToAction(nameof(Users));
     }
 
-    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, DateTime? from, DateTime? to, string? search, string? sort, int page = 1)
+    public async Task<IActionResult> Tickets(string? status, string? priority, string? category, string? assigneeId, bool? needsReview, DateTime? from, DateTime? to, string? search, string? sort, int page = 1)
     {
         const int pageSize = 20;
 
@@ -372,6 +379,10 @@ public class AdminController(
                 query = query.Where(t => t.AssigneeId == assigneeId);
             }
         }
+        if (needsReview.HasValue)
+        {
+            query = query.Where(t => t.NeedsReview == needsReview.Value);
+        }
         if (from.HasValue)
         {
             query = query.Where(t => t.CreatedAt >= from.Value);
@@ -394,6 +405,7 @@ public class AdminController(
         {
             query = query
                 .OrderBy(t => t.AssigneeId != null)
+                .ThenByDescending(t => t.NeedsReview)
                 .ThenByDescending(t => t.Priority)
                 .ThenByDescending(t => t.CreatedAt);
         }
@@ -417,6 +429,7 @@ public class AdminController(
         ViewBag.Priority = priority;
         ViewBag.Category = category;
         ViewBag.AssigneeId = assigneeId;
+        ViewBag.NeedsReview = needsReview;
         ViewBag.From = from;
         ViewBag.To = to;
         ViewBag.Search = search;

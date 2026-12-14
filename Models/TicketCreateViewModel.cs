@@ -30,6 +30,11 @@ public class TicketCreateViewModel
     [StringLength(2000, MinimumLength = 10)]
     public string Description { get; set; } = string.Empty;
 
+    [Required]
+    public string Urgency { get; set; } = "Medium";
+
+    public string? UrgencyReason { get; set; }
+
     public string Source { get; set; } = "List";
 
     // Hidden one-time token used to ignore duplicate submits.

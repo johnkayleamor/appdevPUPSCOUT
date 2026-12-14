@@ -15,21 +15,57 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
     public static bool IsManualPriorityAllowed(TicketPriority priority)
         => priority is TicketPriority.Low or TicketPriority.Medium or TicketPriority.High;
 
-    // Starting priority from category and equipment. Safety hazards start High.
+    public static bool TryParseUrgency(string? value, out TicketPriority urgency)
+    {
+        var text = value?.Trim();
+        if (string.Equals(text, nameof(TicketPriority.Low), StringComparison.OrdinalIgnoreCase))
+        {
+            urgency = TicketPriority.Low;
+            return true;
+        }
+
+        if (string.Equals(text, nameof(TicketPriority.Medium), StringComparison.OrdinalIgnoreCase))
+        {
+            urgency = TicketPriority.Medium;
+            return true;
+        }
+
+        if (string.Equals(text, nameof(TicketPriority.High), StringComparison.OrdinalIgnoreCase))
+        {
+            urgency = TicketPriority.High;
+            return true;
+        }
+
+        urgency = TicketPriority.Medium;
+        return false;
+    }
+
+    public static string CleanUrgencyReason(string? value)
+        => value?.Trim() ?? string.Empty;
+
+    public static bool IsValidUrgencyReason(string? value)
+    {
+        var cleaned = CleanUrgencyReason(value);
+        if (cleaned.Length is < 10 or > 200) return false;
+
+        foreach (var character in cleaned)
+        {
+            if (char.IsControl(character) || character is '<' or '>') return false;
+        }
+
+        return true;
+    }
+
+    // Starting priority from the reporter's urgency and the equipment safety flag.
+    // The category is intentionally not a floor anymore.
     public Task<TicketPriority> CalculatePriorityAsync(Ticket ticket) => CalculateAsync(ticket);
 
     public async Task<TicketPriority> CalculateAsync(Ticket ticket)
     {
         var equipment = ticket.Equipment
             ?? (ticket.EquipmentId is int equipmentId ? await _dbContext.Equipment.FindAsync(equipmentId) : null);
-        if (equipment is not null && equipment.IsSafetyHazard)
-        {
-            return TicketPriority.High;
-        }
 
-        return ticket.Category == TicketCategory.Hardware
-            ? TicketPriority.Medium
-            : TicketPriority.Low;
+        return CalculateBase(ticket, equipment);
     }
 
     // Re-check the rule for all open tickets of the same room/equipment key.
@@ -63,7 +99,7 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
 
             var equipment = ticket.Equipment
                 ?? (ticket.EquipmentId is int fetchedEquipmentId ? await _dbContext.Equipment.FindAsync(fetchedEquipmentId) : null);
-            var basePriority = await CalculateBaseAsync(ticket, equipment);
+            var basePriority = CalculateBase(ticket, equipment);
 
             var desired = basePriority;
             if (thresholdMet)
@@ -106,31 +142,35 @@ public class PriorityService(ApplicationDbContext dbContext, IConfiguration conf
         }
 
         var oldPriority = ticket.Priority;
+        var wasNeedsReview = ticket.NeedsReview;
+
         ticket.Priority = newPriority;
         ticket.PriorityIsManual = true;
+        ticket.NeedsReview = false;
 
         await _dbContext.SaveChangesAsync();
 
-        if (oldPriority != newPriority)
-        {
-            await _auditService.Log(adminId, "ChangePriority", ticket.Id,
-                $"Ticket {ticket.TrackingNumber} priority changed: {oldPriority} -> {newPriority} (manual by {adminName ?? adminId}).",
-                ticket.ReporterId, null, adminName);
-        }
+        var action = wasNeedsReview ? "ReviewPriority" : "ChangePriority";
+        var details = wasNeedsReview
+            ? $"Ticket {ticket.TrackingNumber} priority reviewed: {oldPriority} -> {newPriority} (review by {adminName ?? adminId}). Needs review cleared."
+            : $"Ticket {ticket.TrackingNumber} priority changed: {oldPriority} -> {newPriority} (manual by {adminName ?? adminId}).";
+
+        await _auditService.Log(adminId, action, ticket.Id, details,
+            ticket.ReporterId, null, adminName);
 
         return true;
     }
 
-    private async Task<TicketPriority> CalculateBaseAsync(Ticket ticket, Equipment? equipment)
+    private static TicketPriority CalculateBase(Ticket ticket, Equipment? equipment)
     {
         if (equipment is not null && equipment.IsSafetyHazard)
         {
             return TicketPriority.High;
         }
 
-        return ticket.Category == TicketCategory.Hardware
-            ? TicketPriority.Medium
-            : TicketPriority.Low;
+        return ticket.SuggestedPriority > TicketPriority.High
+            ? TicketPriority.High
+            : ticket.SuggestedPriority;
     }
 
     private static TicketPriority RaiseOne(TicketPriority priority)

@@ -149,7 +149,10 @@ public sealed class TestDb : IAsyncDisposable
         ApplicationUser? assignee = null,
         TicketCategory category = TicketCategory.Facility,
         bool priorityIsManual = false,
-        string? trackingNumber = null)
+        string? trackingNumber = null,
+        TicketPriority? suggestedPriority = null,
+        string? suggestedPriorityReason = null,
+        bool needsReview = false)
     {
         var ticket = new Ticket
         {
@@ -161,6 +164,9 @@ public sealed class TestDb : IAsyncDisposable
             ReporterId = reporter.Id,
             Status = status,
             Priority = priority,
+            SuggestedPriority = suggestedPriority ?? priority,
+            SuggestedPriorityReason = suggestedPriorityReason,
+            NeedsReview = needsReview,
             PriorityIsManual = priorityIsManual,
             AssigneeId = assignee?.Id,
             CreatedAt = DateTime.UtcNow
@@ -180,7 +186,10 @@ public sealed class TestDb : IAsyncDisposable
         ApplicationUser? assignee = null,
         TicketCategory category = TicketCategory.Facility,
         bool priorityIsManual = false,
-        string? trackingNumber = null)
+        string? trackingNumber = null,
+        TicketPriority? suggestedPriority = null,
+        string? suggestedPriorityReason = null,
+        bool needsReview = false)
     {
         var cleanedOtherName = EquipmentKey.CleanOtherName(otherName);
         var ticket = new Ticket
@@ -195,6 +204,9 @@ public sealed class TestDb : IAsyncDisposable
             ReporterId = reporter.Id,
             Status = status,
             Priority = priority,
+            SuggestedPriority = suggestedPriority ?? priority,
+            SuggestedPriorityReason = suggestedPriorityReason,
+            NeedsReview = needsReview,
             PriorityIsManual = priorityIsManual,
             AssigneeId = assignee?.Id,
             CreatedAt = DateTime.UtcNow

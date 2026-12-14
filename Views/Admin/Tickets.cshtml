@@ -9,6 +9,7 @@
     string? priority = ViewBag.Priority;
     string? category = ViewBag.Category;
     string? assigneeId = ViewBag.AssigneeId;
+    bool? needsReview = ViewBag.NeedsReview;
     DateTime? from = ViewBag.From;
     DateTime? to = ViewBag.To;
     string? search = ViewBag.Search;
@@ -64,6 +65,13 @@
             }
         </select>
     </div>
+    <div class="col-md-2">
+        <select name="needsReview" class="form-select">
+            <option value="">All review states</option>
+            <option value="true" selected="@(needsReview == true ? "selected" : null)">Needs review</option>
+            <option value="false" selected="@(needsReview == false ? "selected" : null)">No review needed</option>
+        </select>
+    </div>
     <div class="col-md-1">
         <input type="date" name="from" value="@(from?.ToString("yyyy-MM-dd"))" class="form-control" />
     </div>
@@ -100,7 +108,13 @@
                 <td><a asp-controller="Tickets" asp-action="Details" asp-route-id="@t.Id">@t.TrackingNumber</a></td>
                 <td>@t.Room?.Floor?.Building?.Name - @t.Room?.Floor?.Name - @t.Room?.Name<br /><small>@EquipmentKey.DisplayName(t)</small></td>
                 <td>@t.Category</td>
-                <td>@t.Priority</td>
+                <td>
+                    @t.Priority
+                    @if (t.NeedsReview)
+                    {
+                        <span class="badge bg-warning text-dark">needs review</span>
+                    }
+                </td>
                 <td>@t.Status</td>
                 <td>@t.Reporter?.Email</td>
                 <td>@(t.Assignee?.Email ?? "Unassigned")</td>
@@ -125,7 +139,9 @@
                                 <option value="@p" selected="@(p == t.Priority ? "selected" : null)">@p</option>
                             }
                         </select>
-                        <button class="btn btn-sm btn-secondary mt-1" type="submit">Priority</button>
+                        <button class="btn btn-sm btn-secondary mt-1" type="submit">
+                            @(t.NeedsReview ? "Confirm / change" : "Priority")
+                        </button>
                     </form>
                     @{
                         // Only offer invalid/spam when the service will allow it.
@@ -161,6 +177,7 @@
                        asp-route-priority="@priority"
                        asp-route-category="@category"
                        asp-route-assigneeId="@assigneeId"
+                       asp-route-needsReview="@(needsReview?.ToString().ToLowerInvariant())"
                        asp-route-from="@(from?.ToString("yyyy-MM-dd"))"
                        asp-route-to="@(to?.ToString("yyyy-MM-dd"))"
                        asp-route-search="@search">@i</a>

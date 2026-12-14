@@ -509,6 +509,9 @@ namespace appdevPUPSCOUT.Data.Migrations
                     b.Property<int?>("EquipmentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OtherEquipmentName")
                         .HasColumnType("TEXT");
 
@@ -537,6 +540,12 @@ namespace appdevPUPSCOUT.Data.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("SuggestedPriority")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SuggestedPriorityReason")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("TrackingNumber")
                         .IsRequired()
