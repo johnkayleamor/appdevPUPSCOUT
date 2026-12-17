@@ -14,6 +14,7 @@ public class MapTests
         var unrelated = await db.CreateUserAsync("unrelated@example.com", "Student");
         var noTicketUser = await db.CreateUserAsync("noticket@example.com", "Student");
         var staff = await db.CreateUserAsync("staff@example.com", "ITPersonnel");
+        var admin = await db.CreateUserAsync("admin@example.com", "Admin");
         var location = await db.CreateRoomAsync();
 
         var ownTicket = await db.CreateTicketAsync(
@@ -55,9 +56,15 @@ public class MapTests
 
         Assert.Equal(3, staffRoom.GetProperty("openTicketCount").GetInt32());
         Assert.Equal("Unresolved", staffRoom.GetProperty("status").GetString());
-        Assert.Equal($"/Tickets/Details/{latestOpenTicket.Id}", staffRoom.GetProperty("viewTicketUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, staffRoom.GetProperty("viewTicketUrl").ValueKind);
         Assert.DoesNotContain("description", staffJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("reporterId", staffJson, StringComparison.OrdinalIgnoreCase);
+
+        var adminController = db.CreateTicketsController(admin, "Admin");
+        Assert.IsType<ViewResult>(await adminController.Map(location.Building.Id, location.Floor.Id));
+        var adminJson = (string)adminController.ViewBag.RoomDataJson;
+        var adminRoom = GetRoom(adminJson, location.Room.Id);
+        Assert.Equal($"/Tickets/Details/{latestOpenTicket.Id}", adminRoom.GetProperty("viewTicketUrl").GetString());
 
         var reporterController = db.CreateTicketsController(reporter, "Student");
         var reporterView = Assert.IsType<ViewResult>(await reporterController.Map(location.Building.Id, location.Floor.Id));

@@ -9,6 +9,7 @@
 @{
     var detailUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     var canSeeNames = User.IsInRole("Admin") || Model.AssigneeId == detailUserId;
+    var showAuthorEmails = User.IsInRole("Admin");
 }
 <dl class="row">
     <dt class="col-sm-3">Tracking</dt>
@@ -71,8 +72,8 @@ else
         {
             <li class="list-group-item">
                 <div class="d-flex justify-content-between">
-                    <strong>@(c.Author?.Email ?? c.AuthorId)</strong>
-                    <small class="text-muted">@c.AuthorRole - @c.CreatedAt.ToString("u")</small>
+                    <strong>@TicketDisplay.CommentAuthor(c, showAuthorEmails)</strong>
+                    <small class="text-muted">@(showAuthorEmails && !string.IsNullOrWhiteSpace(c.AuthorRole) ? $"{c.AuthorRole} - " : "")@c.CreatedAt.ToString("u")</small>
                 </div>
                 <div>@c.Content</div>
                 @if (User.IsInRole("Admin"))
@@ -115,7 +116,7 @@ else
         @foreach (var n in Model.Notes.OrderBy(x => x.CreatedAt))
         {
             <li class="list-group-item">
-                <small class="text-muted">@n.CreatedAt.ToString("u") - @(n.Author?.Email ?? n.AuthorId)</small>
+                <small class="text-muted">@n.CreatedAt.ToString("u") - @TicketDisplay.NoteAuthor(n, Model, showAuthorEmails)</small>
                 <div>@n.Note</div>
             </li>
         }

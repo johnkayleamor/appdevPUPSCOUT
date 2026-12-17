@@ -1,7 +1,9 @@
 using System.Text.Json;
 using appdevPUPSCOUT.Models;
+using appdevPUPSCOUT.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace appdevPUPSCOUT.Tests;
 
@@ -252,6 +254,93 @@ public class OtherEquipmentTests
         Assert.IsType<ForbidResult>(result);
         db.Db.ChangeTracker.Clear();
         Assert.False(await db.Db.Equipment.AnyAsync(e => e.RoomId == location.Room.Id && e.Name == "Smart Board"));
+    }
+
+    [Fact]
+    public async Task ConvertOtherEquipmentRollsBackEquipmentAndLinksWhenAuditFails()
+    {
+        await using var db = new TestDb();
+        var reporter = await db.CreateUserAsync("reporter@example.com", "Student");
+        var admin = await db.CreateUserAsync("admin@example.com", "Admin");
+        var location = await db.CreateRoomAsync();
+        var ticket = await db.CreateOtherTicketAsync(reporter, location.Room, "Smart Board");
+        await db.Db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER FailConvertAudit BEFORE INSERT ON AuditLogs " +
+            "BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END;");
+
+        var controller = db.CreateAdminController(admin, "Admin");
+        var error = await Assert.ThrowsAnyAsync<Exception>(() =>
+            controller.ConvertOtherEquipment(location.Room.Id, "Smart Board", null, false));
+        Assert.Contains("forced audit failure", error.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        db.Db.ChangeTracker.Clear();
+        Assert.False(await db.Db.Equipment.AnyAsync(e =>
+            e.RoomId == location.Room.Id && e.Name == "Smart Board"));
+        var stored = await db.Db.Tickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        Assert.Null(stored.EquipmentId);
+        Assert.Equal("Smart Board", stored.OtherEquipmentName);
+        Assert.Equal("smart board", stored.OtherEquipmentNameNormalized);
+        Assert.False(await db.Db.AuditLogs.AnyAsync(a => a.Action == "ConvertOtherEquipment"));
+    }
+
+    [Fact]
+    public async Task ConvertOtherEquipmentConcurrentAdminsCreateOneEquipmentAndAudit()
+    {
+        await using var db = new TestDb(useFileDatabase: true);
+        var reporter = await db.CreateUserAsync("reporter@example.com", "Student");
+        var admin1 = await db.CreateUserAsync("admin1@example.com", "Admin");
+        var admin2 = await db.CreateUserAsync("admin2@example.com", "Admin");
+        var location = await db.CreateRoomAsync();
+        var first = await db.CreateOtherTicketAsync(reporter, location.Room, "Smart Board");
+        var second = await db.CreateOtherTicketAsync(reporter, location.Room, "Smart Board");
+
+        using var scope1 = db.CreateServiceScope();
+        using var scope2 = db.CreateServiceScope();
+        var controller1 = db.CreateAdminController(admin1, new[] { "Admin" }, null, scope1);
+        var controller2 = db.CreateAdminController(admin2, new[] { "Admin" }, null, scope2);
+
+        var results = await Task.WhenAll(
+            controller1.ConvertOtherEquipment(location.Room.Id, "Smart Board", null, false),
+            controller2.ConvertOtherEquipment(location.Room.Id, "Smart Board", null, false));
+
+        Assert.All(results, result => Assert.IsType<RedirectToActionResult>(result));
+
+        db.Db.ChangeTracker.Clear();
+        var roomEquipment = await db.Db.Equipment.AsNoTracking()
+            .Where(e => e.RoomId == location.Room.Id)
+            .ToListAsync();
+        var created = Assert.Single(roomEquipment, e =>
+            EquipmentKey.NormalizeOtherName(e.Name) == "smart board");
+
+        var tickets = await db.Db.Tickets.AsNoTracking()
+            .Where(t => t.Id == first.Id || t.Id == second.Id)
+            .ToListAsync();
+        Assert.All(tickets, ticket =>
+        {
+            Assert.Equal(created.Id, ticket.EquipmentId);
+            Assert.Null(ticket.OtherEquipmentName);
+            Assert.Null(ticket.OtherEquipmentNameNormalized);
+        });
+
+        Assert.Equal(1, await db.Db.AuditLogs.CountAsync(a => a.Action == "ConvertOtherEquipment"));
+    }
+
+    [Fact]
+    public async Task ConvertOtherEquipmentInvalidatesLookupCacheAfterCommit()
+    {
+        await using var db = new TestDb();
+        var reporter = await db.CreateUserAsync("reporter@example.com", "Student");
+        var admin = await db.CreateUserAsync("admin@example.com", "Admin");
+        var location = await db.CreateRoomAsync();
+        await db.CreateOtherTicketAsync(reporter, location.Room, "Smart Board");
+        var lookup = new LookupCacheService(db.Db, new MemoryCache(new MemoryCacheOptions()));
+        Assert.DoesNotContain(lookup.GetEquipment(), e => e.Name == "Smart Board");
+
+        var controller = db.CreateAdminController(admin, new[] { "Admin" }, lookup);
+        var result = await controller.ConvertOtherEquipment(location.Room.Id, "Smart Board", null, false);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Contains(lookup.GetEquipment(), e => e.Name == "Smart Board");
     }
 
     private static TicketCreateViewModel NewTicket(LocationSeed location)

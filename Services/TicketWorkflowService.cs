@@ -412,7 +412,9 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
 
     public async Task<(bool Success, string? Error)> ChangeStatusAsync(int ticketId, TicketStatus newStatus, string userId, string? note)
     {
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+        var ticket = await _dbContext.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null)
         {
             await _auditService.Log(userId, "StatusChangeBlocked", null,
@@ -446,15 +448,35 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         }
 
         var oldStatus = ticket.Status;
-        ticket.Status = newStatus;
+        var now = DateTime.UtcNow;
+        var verificationStartedAt = newStatus switch
+        {
+            TicketStatus.PendingVerification => now,
+            TicketStatus.InProgress => (DateTime?)null,
+            _ => ticket.VerificationStartedAt
+        };
 
-        if (newStatus == TicketStatus.PendingVerification)
+        // Only one request can apply a transition from the same observed status.
+        var affected = await _dbContext.Tickets
+            .Where(t => t.Id == ticketId && t.Status == oldStatus)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.Status, newStatus)
+                .SetProperty(t => t.VerificationStartedAt, verificationStartedAt));
+
+        if (affected == 0)
         {
-            ticket.VerificationStartedAt = DateTime.UtcNow;
-        }
-        else if (newStatus == TicketStatus.InProgress)
-        {
-            ticket.VerificationStartedAt = null;
+            var currentStatus = await _dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.Id == ticketId)
+                .Select(t => (TicketStatus?)t.Status)
+                .FirstOrDefaultAsync();
+
+            var error = currentStatus is null
+                ? "Ticket not found."
+                : currentStatus == newStatus
+                    ? $"Ticket status is already {currentStatus}."
+                    : $"Ticket status changed concurrently to {currentStatus}; refresh and try again.";
+            return await DenyStatusChangeAsync(ticket, userId, newStatus, error);
         }
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
@@ -462,7 +484,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
             TicketId = ticket.Id,
             Status = newStatus,
             ChangedByUserId = userId,
-            ChangedAt = DateTime.UtcNow
+            ChangedAt = now
         });
 
         if (!string.IsNullOrWhiteSpace(note))
@@ -474,6 +496,8 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
                 Note = note.Trim()
             });
         }
+
+        await _dbContext.SaveChangesAsync();
 
         await _auditService.Log(userId, "StatusChange", ticket.Id,
             $"Ticket {ticket.TrackingNumber}: {oldStatus} -> {newStatus}. {note}".Trim(),
@@ -669,7 +693,9 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
                 "A reason is required to mark a ticket invalid/spam.", reason, actorName);
         }
 
-        var ticket = await _dbContext.Tickets.FindAsync(ticketId);
+        var ticket = await _dbContext.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == ticketId);
         if (ticket is null)
         {
             return await DenyMarkInvalidAsync(null, ticketId, userId,
@@ -689,15 +715,37 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         }
 
         var oldStatus = ticket.Status;
-        ticket.Status = TicketStatus.InvalidSpam;
-        ticket.NeedsAssignment = false;
+        var now = DateTime.UtcNow;
+
+        // Only one request can apply this transition from the same observed status.
+        var affected = await _dbContext.Tickets
+            .Where(t => t.Id == ticketId && t.Status == oldStatus)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.Status, TicketStatus.InvalidSpam)
+                .SetProperty(t => t.NeedsAssignment, false));
+
+        if (affected == 0)
+        {
+            var currentStatus = await _dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.Id == ticketId)
+                .Select(t => (TicketStatus?)t.Status)
+                .FirstOrDefaultAsync();
+
+            var error = currentStatus is null
+                ? "Ticket not found."
+                : currentStatus == TicketStatus.InvalidSpam
+                    ? "This ticket is already invalid/spam."
+                    : $"Ticket status changed concurrently to {currentStatus}; refresh and try again.";
+            return await DenyMarkInvalidAsync(ticket, ticketId, userId, error, reason, actorName);
+        }
 
         _dbContext.TicketStatusHistories.Add(new TicketStatusHistory
         {
             TicketId = ticket.Id,
             Status = TicketStatus.InvalidSpam,
             ChangedByUserId = userId,
-            ChangedAt = DateTime.UtcNow
+            ChangedAt = now
         });
 
         // Store the reason on the ticket as a note for visibility.
@@ -705,7 +753,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
         {
             TicketId = ticket.Id,
             AuthorId = userId,
-            Note = $"Marked invalid/spam: {reason.Trim()}"
+            Note = $"Marked invalid/spam: {reason!.Trim()}"
         });
 
         await _dbContext.SaveChangesAsync();
@@ -720,6 +768,7 @@ public class TicketWorkflowService(ApplicationDbContext dbContext, TrackingNumbe
                 $"Ticket {ticket.TrackingNumber} was marked invalid/spam.", $"/Tickets/Details/{ticket.Id}");
         }
 
+        await SweepAsync(ticket.Category);
         return (true, null);
     }
 

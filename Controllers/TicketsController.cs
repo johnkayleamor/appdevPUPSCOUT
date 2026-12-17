@@ -145,6 +145,11 @@ public class TicketsController(
             ? query.Where(t => t.EquipmentId == selectedEquipmentId && t.OtherEquipmentNameNormalized == null)
             : query.Where(t => t.EquipmentId == null && t.OtherEquipmentNameNormalized == normalizedOtherName);
 
+        // Only tickets this user may open are returned.
+        query = isAdmin
+            ? query
+            : query.Where(t => t.ReporterId == user.Id || t.AssigneeId == user.Id);
+
         var tickets = await query
             .OrderByDescending(t => t.CreatedAt)
             .Select(t => new
@@ -257,10 +262,8 @@ public class TicketsController(
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
 
-        // Staff and admins can open any ticket; everyone else only their own.
-        var isStaff = User.IsInRole("Admin")
-            || User.IsInRole("ITPersonnel")
-            || User.IsInRole("MaintenancePersonnel");
+        // Admins can open any ticket; everyone else only tickets they reported or are assigned.
+        var canViewAllTickets = User.IsInRole("Admin");
 
         // One grouped query per floor for the room counts and status flags.
         var roomStats = await _dbContext.Tickets
@@ -305,7 +308,7 @@ public class TicketsController(
             statsByRoom.TryGetValue(r.Id, out var stats);
             var viewTicketId = stats is null
                 ? null
-                : (isStaff ? stats.LatestTicketId : stats.MyTicketId);
+                : (canViewAllTickets ? stats.LatestTicketId : stats.MyTicketId);
 
             return new
             {
@@ -366,7 +369,7 @@ public class TicketsController(
         var ticket = await _dbContext.Tickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
         if (ticket is null) return NotFound();
 
-        if (ticket.AssigneeId != user.Id && !User.IsInRole("Admin"))
+        if (!CanAccessTicket(ticket, user))
         {
             return Forbid();
         }
@@ -540,9 +543,7 @@ public class TicketsController(
 
     private bool CanAccessTicket(Ticket ticket, ApplicationUser user)
     {
-        if (User.IsInRole("Admin")
-            || User.IsInRole("ITPersonnel")
-            || User.IsInRole("MaintenancePersonnel")) return true;
+        if (User.IsInRole("Admin")) return true;
         if (ticket.ReporterId == user.Id) return true;
         if (!string.IsNullOrWhiteSpace(ticket.AssigneeId) && ticket.AssigneeId == user.Id) return true;
         return false;

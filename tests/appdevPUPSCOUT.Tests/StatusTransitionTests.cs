@@ -37,6 +37,45 @@ public class StatusTransitionTests
     }
 
     [Fact]
+    public async Task ConcurrentStatusChangesOnlyOneSucceeds()
+    {
+        await using var db = new TestDb(useFileDatabase: true);
+        var reporter = await db.CreateUserAsync("reporter@example.com", "Student");
+        var staff = await db.CreateUserAsync("staff@example.com", "ITPersonnel");
+        var location = await db.CreateRoomAsync();
+        var ticket = await db.CreateTicketAsync(
+            reporter,
+            location.Room,
+            location.Equipment,
+            TicketStatus.InProgress,
+            assignee: staff);
+
+        using var scope1 = db.CreateServiceScope();
+        using var scope2 = db.CreateServiceScope();
+        var workflow1 = db.CreateWorkflowForScope(scope1);
+        var workflow2 = db.CreateWorkflowForScope(scope2);
+
+        var results = await Task.WhenAll(
+            workflow1.ChangeStatusAsync(ticket.Id, TicketStatus.PendingVerification, staff.Id, "done"),
+            workflow2.ChangeStatusAsync(ticket.Id, TicketStatus.PendingVerification, staff.Id, "done"));
+
+        Assert.Equal(1, results.Count(result => result.Success));
+        var failed = Assert.Single(results, result => !result.Success);
+        Assert.False(string.IsNullOrWhiteSpace(failed.Error));
+
+        db.Db.ChangeTracker.Clear();
+        var stored = await db.Db.Tickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        Assert.Equal(TicketStatus.PendingVerification, stored.Status);
+        Assert.NotNull(stored.VerificationStartedAt);
+        Assert.Equal(1, await db.Db.TicketStatusHistories.CountAsync(h =>
+            h.TicketId == ticket.Id && h.Status == TicketStatus.PendingVerification));
+        Assert.Equal(1, await db.Db.AuditLogs.CountAsync(a =>
+            a.TicketId == ticket.Id && a.Action == "StatusChange"));
+        Assert.Equal(1, await db.Db.TicketNotes.CountAsync(n =>
+            n.TicketId == ticket.Id && n.Note == "done"));
+    }
+
+    [Fact]
     public async Task StaffCannotCloseTicketThroughChangeStatus()
     {
         await using var db = new TestDb();

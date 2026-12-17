@@ -320,19 +320,51 @@ public sealed class TestDb : IAsyncDisposable
 
     public AdminController CreateAdminController(ApplicationUser user, params string[] roles)
     {
+        return CreateAdminController(user, roles, null, null);
+    }
+
+    public AdminController CreateAdminController(
+        ApplicationUser user,
+        string[] roles,
+        LookupCacheService? lookupCacheService,
+        IServiceScope? scope = null)
+    {
+        var db = scope?.ServiceProvider.GetRequiredService<ApplicationDbContext>() ?? Db;
+        var userManager = scope?.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>() ?? UserManager;
+        var roleManager = scope?.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>() ?? RoleManager;
+        var audit = scope is null ? AuditService : new AuditService(db);
+        var notifications = scope is null
+            ? NotificationService
+            : new NotificationService(db, userManager, EmailQueue, NullLogger<NotificationService>.Instance);
+        var routing = scope is null ? RoutingService : new RoutingService(userManager, db, Configuration);
+        var priority = scope is null ? PriorityService : new PriorityService(db, Configuration, audit);
+        var workflow = scope is null
+            ? Workflow
+            : new TicketWorkflowService(
+                db,
+                new TrackingNumberGenerator(),
+                routing,
+                priority,
+                audit,
+                notifications,
+                userManager);
+        var availability = scope is null
+            ? AvailabilityService
+            : new PersonnelAvailabilityService(db, userManager, audit, notifications, workflow);
+        var lookup = lookupCacheService ?? new LookupCacheService(db, new MemoryCache(new MemoryCacheOptions()));
         var httpContext = new DefaultHttpContext { User = BuildPrincipal(user, roles) };
         var actionContext = new ActionContext(httpContext, new RouteData(), new ControllerActionDescriptor());
         return new AdminController(
-            UserManager,
-            RoleManager,
-            Db,
+            userManager,
+            roleManager,
+            db,
             new TestEmailSender(),
-            AuditService,
-            Workflow,
-            NotificationService,
-            RoutingService,
-            AvailabilityService,
-            new LookupCacheService(Db, new MemoryCache(new MemoryCacheOptions())),
+            audit,
+            workflow,
+            notifications,
+            routing,
+            availability,
+            lookup,
             Configuration,
             NullLogger<AdminController>.Instance,
             EmailQueue)

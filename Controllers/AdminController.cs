@@ -38,6 +38,8 @@ public class AdminController(
     private readonly ILogger<AdminController> _logger = logger;
     private readonly Services.IEmailQueue _emailQueue = emailQueue;
 
+    private static readonly SemaphoreSlim ConversionLock = new(1, 1);
+
     public override void OnActionExecuted(ActionExecutedContext context)
     {
         base.OnActionExecuted(context);
@@ -1003,88 +1005,134 @@ public class AdminController(
             return RedirectToAction(nameof(OtherEquipment));
         }
 
-        if (!await _dbContext.Rooms.AnyAsync(r => r.Id == roomId))
+        await ConversionLock.WaitAsync();
+        try
         {
-            TempData["Error"] = "Room not found.";
-            return RedirectToAction(nameof(OtherEquipment));
-        }
-
-        var groupExists = await _dbContext.Tickets.AnyAsync(t =>
-            t.RoomId == roomId
-            && t.EquipmentId == null
-            && t.OtherEquipmentNameNormalized == normalizedOtherName);
-        if (!groupExists)
-        {
-            TempData["Error"] = "That Other equipment name was not found in the selected room.";
-            return RedirectToAction(nameof(OtherEquipment));
-        }
-
-        Equipment target;
-        if (equipmentId is int selectedEquipmentId && selectedEquipmentId > 0)
-        {
-            var selectedEquipment = await _dbContext.Equipment
-                .FirstOrDefaultAsync(e => e.Id == selectedEquipmentId && e.RoomId == roomId);
-            if (selectedEquipment is null)
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try
             {
-                TempData["Error"] = "Select equipment that belongs to the room.";
-                return RedirectToAction(nameof(OtherEquipment));
-            }
-
-            target = selectedEquipment;
-        }
-        else
-        {
-            var roomEquipment = await _dbContext.Equipment
-                .Where(e => e.RoomId == roomId)
-                .ToListAsync();
-
-            target = roomEquipment.FirstOrDefault(e =>
-                EquipmentKey.NormalizeOtherName(e.Name) == normalizedOtherName)
-                ?? new Equipment
+                if (!await _dbContext.Rooms.AnyAsync(r => r.Id == roomId))
                 {
-                    Name = cleanedOtherName,
-                    RoomId = roomId,
-                    IsSafetyHazard = isSafetyHazard
+                    TempData["Error"] = "Room not found.";
+                    return RedirectToAction(nameof(OtherEquipment));
+                }
+
+                var openStatuses = new[]
+                {
+                    TicketStatus.Pending,
+                    TicketStatus.Assigned,
+                    TicketStatus.InProgress,
+                    TicketStatus.PendingVerification
                 };
 
-            if (target.Id == 0)
-            {
-                _dbContext.Equipment.Add(target);
+                var matchingTickets = await _dbContext.Tickets
+                    .Where(t => t.RoomId == roomId
+                        && t.EquipmentId == null
+                        && t.OtherEquipmentNameNormalized == normalizedOtherName
+                        && openStatuses.Contains(t.Status))
+                    .ToListAsync();
+
+                var groupExists = await _dbContext.Tickets.AnyAsync(t =>
+                    t.RoomId == roomId
+                    && t.EquipmentId == null
+                    && t.OtherEquipmentNameNormalized == normalizedOtherName);
+
+                Equipment target;
+                var targetExisted = false;
+                if (equipmentId is int selectedEquipmentId && selectedEquipmentId > 0)
+                {
+                    var selectedEquipment = await _dbContext.Equipment
+                        .FirstOrDefaultAsync(e => e.Id == selectedEquipmentId && e.RoomId == roomId);
+                    if (selectedEquipment is null)
+                    {
+                        TempData["Error"] = "Select equipment that belongs to the room.";
+                        return RedirectToAction(nameof(OtherEquipment));
+                    }
+
+                    target = selectedEquipment;
+                    targetExisted = true;
+                }
+                else
+                {
+                    var roomEquipment = await _dbContext.Equipment
+                        .Where(e => e.RoomId == roomId)
+                        .ToListAsync();
+
+                    var existingTarget = roomEquipment.FirstOrDefault(e =>
+                        EquipmentKey.NormalizeOtherName(e.Name) == normalizedOtherName);
+
+                    if (existingTarget is not null)
+                    {
+                        target = existingTarget;
+                        targetExisted = true;
+                    }
+                    else
+                    {
+                        if (!groupExists)
+                        {
+                            TempData["Error"] = "That Other equipment name was not found in the selected room.";
+                            return RedirectToAction(nameof(OtherEquipment));
+                        }
+
+                        target = new Equipment
+                        {
+                            Name = cleanedOtherName,
+                            RoomId = roomId,
+                            IsSafetyHazard = isSafetyHazard
+                        };
+                        _dbContext.Equipment.Add(target);
+                        await _dbContext.SaveChangesAsync();
+                    }
+                }
+
+                if (!groupExists)
+                {
+                    if (targetExisted)
+                    {
+                        TempData["Message"] = $"'{cleanedOtherName}' was already converted to '{target.Name}'.";
+                        return RedirectToAction(nameof(OtherEquipment));
+                    }
+
+                    TempData["Error"] = "That Other equipment name was not found in the selected room.";
+                    return RedirectToAction(nameof(OtherEquipment));
+                }
+
+                if (targetExisted && matchingTickets.Count == 0)
+                {
+                    TempData["Message"] = $"'{cleanedOtherName}' was already converted to '{target.Name}'.";
+                    return RedirectToAction(nameof(OtherEquipment));
+                }
+
+                foreach (var ticket in matchingTickets)
+                {
+                    ticket.EquipmentId = target.Id;
+                    ticket.OtherEquipmentName = null;
+                    ticket.OtherEquipmentNameNormalized = null;
+                }
+
                 await _dbContext.SaveChangesAsync();
+
+                var adminUser = await _userManager.GetUserAsync(User);
+                await _auditService.Log(adminUser?.Id, "ConvertOtherEquipment", null,
+                    $"Converted Other equipment '{cleanedOtherName}' in room {roomId} to equipment '{target.Name}' (#{target.Id}); linked {matchingTickets.Count} open ticket(s).",
+                    null, null, User.Identity?.Name);
+
+                await transaction.CommitAsync();
+                _lookupCacheService.Invalidate();
+
+                TempData["Message"] = $"Converted '{cleanedOtherName}' to '{target.Name}' and linked {matchingTickets.Count} open report(s).";
+                return RedirectToAction(nameof(OtherEquipment));
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
             }
         }
-
-        var openStatuses = new[]
+        finally
         {
-            TicketStatus.Pending,
-            TicketStatus.Assigned,
-            TicketStatus.InProgress,
-            TicketStatus.PendingVerification
-        };
-
-        var matchingTickets = await _dbContext.Tickets
-            .Where(t => t.RoomId == roomId
-                && t.EquipmentId == null
-                && t.OtherEquipmentNameNormalized == normalizedOtherName
-                && openStatuses.Contains(t.Status))
-            .ToListAsync();
-
-        foreach (var ticket in matchingTickets)
-        {
-            ticket.EquipmentId = target.Id;
-            ticket.OtherEquipmentName = null;
-            ticket.OtherEquipmentNameNormalized = null;
+            ConversionLock.Release();
         }
-
-        await _dbContext.SaveChangesAsync();
-
-        var adminUser = await _userManager.GetUserAsync(User);
-        await _auditService.Log(adminUser?.Id, "ConvertOtherEquipment", null,
-            $"Converted Other equipment '{cleanedOtherName}' in room {roomId} to equipment '{target.Name}' (#{target.Id}); linked {matchingTickets.Count} open ticket(s).",
-            null, null, User.Identity?.Name);
-
-        TempData["Message"] = $"Converted '{cleanedOtherName}' to '{target.Name}' and linked {matchingTickets.Count} open report(s).";
-        return RedirectToAction(nameof(OtherEquipment));
     }
 
     [HttpPost]

@@ -37,6 +37,8 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
     options.ValidationInterval = TimeSpan.Zero;
 });
 
+appdevPUPSCOUT.Services.EmailSettingsValidator.Validate(builder.Configuration, builder.Environment);
+
 var emailMode = builder.Configuration["Email:Mode"] ?? "Simulated";
 if (string.Equals(emailMode, "Smtp", StringComparison.OrdinalIgnoreCase))
 {
@@ -46,12 +48,7 @@ if (string.Equals(emailMode, "Smtp", StringComparison.OrdinalIgnoreCase))
 else
 {
     // Simulated email writes messages (including OTP codes) to disk.
-    // Refuse to run that mode in Production so secrets are not leaked.
-    if (builder.Environment.IsProduction())
-    {
-        throw new InvalidOperationException("Simulated email mode is not allowed in Production. Set Email:Mode to \"Smtp\" and configure SMTP settings.");
-    }
-
+    // Production use of this mode is rejected by EmailSettingsValidator.
     builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, appdevPUPSCOUT.Services.SimulatedEmailSender>();
     builder.Services.AddTransient<appdevPUPSCOUT.Services.IAppEmailService, appdevPUPSCOUT.Services.SimulatedEmailSender>();
 }

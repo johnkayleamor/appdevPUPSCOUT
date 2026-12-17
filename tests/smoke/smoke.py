@@ -463,6 +463,30 @@ def prepare_user(db_path: Path, user_id: str, password: str, role: str) -> None:
     )
 
 
+def create_smoke_user(db_path: Path, email: str, password: str, role: str) -> dict:
+    user_id = str(uuid.uuid4())
+    normalized_email = email.strip().upper()
+    sqlite_execute(
+        db_path,
+        "INSERT INTO AspNetUsers "
+        "(Id, UserName, NormalizedUserName, Email, NormalizedEmail, EmailConfirmed, PasswordHash, "
+        "SecurityStamp, ConcurrencyStamp, PhoneNumber, PhoneNumberConfirmed, TwoFactorEnabled, "
+        "LockoutEnd, LockoutEnabled, AccessFailedCount, IsDeactivated, Availability, LastAssignedAt, MaxOpenTickets) "
+        "VALUES (?, ?, ?, ?, ?, 1, '', ?, ?, NULL, 0, 0, NULL, 1, 0, 0, 0, NULL, NULL)",
+        (
+            user_id,
+            email,
+            normalized_email,
+            email,
+            normalized_email,
+            uuid.uuid4().hex.upper(),
+            str(uuid.uuid4()),
+        ),
+    )
+    prepare_user(db_path, user_id, password, role)
+    return {"Id": user_id, "Email": email}
+
+
 def login(session: Session, email: str, password: str) -> None:
     page = session.get("/Identity/Account/Login")
     token = extract_token(page.text)
@@ -713,6 +737,18 @@ def main() -> int:
         prepare_user(main_db, student["Id"], STUDENT_PASSWORD, "Student")
         prepare_user(main_db, admin["Id"], ADMIN_PASSWORD, "Admin")
         prepare_user(smtp_db, student["Id"], STUDENT_PASSWORD, "Student")
+        second_reporter = create_smoke_user(
+            main_db,
+            f"smoke-reporter-b-{uuid.uuid4().hex[:12]}@{STUDENT_DOMAIN}",
+            STUDENT_PASSWORD,
+            "Student",
+        )
+        third_reporter = create_smoke_user(
+            main_db,
+            f"smoke-reporter-c-{uuid.uuid4().hex[:12]}@{STUDENT_DOMAIN}",
+            STUDENT_PASSWORD,
+            "Student",
+        )
         sqlite_execute(main_db, "UPDATE AspNetUsers SET LockoutEnd=? WHERE Id=?", (utc_text(-3600), student["Id"]))
 
         room_a = create_location(main_db, "A", True)
@@ -920,8 +956,10 @@ def main() -> int:
             add("L5 automatic priority audit", "FAIL", f"expected 3 automatic audit rows, found {len(automatic_logs)}")
 
         high_reason = "Smoke high urgency reason for review."
-        token = get_token(main_session, "/Tickets/Create")
-        high_response = main_session.post_form(
+        second_session = Session("127.0.0.1", main_port)
+        login(second_session, second_reporter["Email"], STUDENT_PASSWORD)
+        token = get_token(second_session, "/Tickets/Create")
+        high_response = second_session.post_form(
             "/Tickets/Create",
             ticket_form(
                 room_b,
@@ -937,7 +975,7 @@ def main() -> int:
             main_db,
             "SELECT Id, Priority, SuggestedPriority, SuggestedPriorityReason, NeedsReview, TrackingNumber "
             "FROM Tickets WHERE ReporterId=? AND RoomId=? AND EquipmentId=? ORDER BY Id DESC LIMIT 1",
-            (student["Id"], room_b["room_id"], room_b["equipment_id"]),
+            (second_reporter["Id"], room_b["room_id"], room_b["equipment_id"]),
         )
         high_ticket = high_ticket[0] if high_ticket else None
         if (
@@ -957,7 +995,7 @@ def main() -> int:
             )
 
         if high_ticket:
-            reporter_detail = main_session.get(f"/Tickets/Details/{high_ticket['Id']}", follow=False)
+            reporter_detail = second_session.get(f"/Tickets/Details/{high_ticket['Id']}", follow=False)
             if reporter_detail.status == 200 and "Suggested urgency" not in reporter_detail.text and high_reason not in reporter_detail.text:
                 add("L5 reporter cannot see urgency reason", "PASS", "reporter details hide suggested urgency and reason")
             else:
@@ -1001,8 +1039,8 @@ def main() -> int:
         else:
             add("L5 invalid urgency not persisted", "FAIL", "ticket count changed after rejected urgency")
 
-        token = get_token(main_session, "/Tickets/Create")
-        low_reason_response = main_session.post_form(
+        token = get_token(second_session, "/Tickets/Create")
+        low_reason_response = second_session.post_form(
             "/Tickets/Create",
             ticket_form(
                 room_b,
@@ -1018,7 +1056,7 @@ def main() -> int:
             main_db,
             "SELECT Id, SuggestedPriority, SuggestedPriorityReason FROM Tickets "
             "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? ORDER BY Id DESC LIMIT 1",
-            (student["Id"], room_b["room_id"], room_b["equipment_id"]),
+            (second_reporter["Id"], room_b["room_id"], room_b["equipment_id"]),
         )
         low_reason_ticket = low_reason_ticket[0] if low_reason_ticket else None
         if (
@@ -1099,7 +1137,7 @@ def main() -> int:
             prepare_user(main_db, it_user["Id"], STUDENT_PASSWORD, "ITPersonnel")
             sqlite_execute(
                 main_db,
-                "UPDATE AspNetUsers SET Availability=1, MaxOpenTickets=5, IsDeactivated=0, LockoutEnd=NULL WHERE Id=?",
+                "UPDATE AspNetUsers SET Availability=0, MaxOpenTickets=5, IsDeactivated=0, LockoutEnd=NULL WHERE Id=?",
                 (it_user["Id"],),
             )
 
@@ -1147,10 +1185,8 @@ def main() -> int:
                 (it_user["Id"],),
             )
 
-            student_session = Session("127.0.0.1", main_port)
-            login(student_session, STUDENT_EMAIL, STUDENT_PASSWORD)
-            token = get_token(student_session, "/Tickets/Create")
-            auto_response = student_session.post_form(
+            token = get_token(second_session, "/Tickets/Create")
+            auto_response = second_session.post_form(
                 "/Tickets/Create",
                 ticket_form(
                     room_a,
@@ -1165,7 +1201,7 @@ def main() -> int:
                 main_db,
                 "SELECT Id, TrackingNumber, AssigneeId, Status, NeedsAssignment FROM Tickets "
                 "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? AND Category=0 ORDER BY Id DESC LIMIT 1",
-                (student["Id"], room_a["room_id"], room_a["equipment_id"]),
+                (second_reporter["Id"], room_a["room_id"], room_a["equipment_id"]),
             )
             auto_ticket = auto_ticket_rows[0] if auto_ticket_rows else None
             if (
@@ -1187,11 +1223,11 @@ def main() -> int:
                     f"status={auto_response.status}; ticket={auto_ticket}",
                 )
 
-            student_availability = student_session.post_form(
+            student_availability = second_session.post_form(
                 "/Availability/Update",
                 {
                     "availability": "Busy",
-                    "__RequestVerificationToken": get_token(student_session, "/Tickets/Create"),
+                    "__RequestVerificationToken": get_token(second_session, "/Tickets/Create"),
                 },
                 follow=False,
             )
@@ -1254,8 +1290,10 @@ def main() -> int:
                         f"ticket now {dict(still_assigned)}",
                     )
 
-            token = get_token(student_session, "/Tickets/Create")
-            waiting_response = student_session.post_form(
+            third_session = Session("127.0.0.1", main_port)
+            login(third_session, third_reporter["Email"], STUDENT_PASSWORD)
+            token = get_token(third_session, "/Tickets/Create")
+            waiting_response = third_session.post_form(
                 "/Tickets/Create",
                 ticket_form(
                     room_a,
@@ -1270,7 +1308,7 @@ def main() -> int:
                 main_db,
                 "SELECT Id, TrackingNumber, AssigneeId, Status, NeedsAssignment FROM Tickets "
                 "WHERE ReporterId=? AND RoomId=? AND EquipmentId=? AND Category=0 ORDER BY Id DESC LIMIT 1",
-                (student["Id"], room_a["room_id"], room_a["equipment_id"]),
+                (third_reporter["Id"], room_a["room_id"], room_a["equipment_id"]),
             )
             waiting_ticket = waiting_rows[0] if waiting_rows else None
             if (
