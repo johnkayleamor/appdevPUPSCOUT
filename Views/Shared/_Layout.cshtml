@@ -77,29 +77,29 @@
                         }
                         @if (User.IsInRole("Admin"))
                         {
-                            <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle text-dark" href="#" id="adminTicketsMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    Tickets
-                                </a>
-                                <ul class="dropdown-menu" aria-labelledby="adminTicketsMenu">
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="Tickets">All Tickets</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="Dashboard">Dashboard</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="MostReported">Most Reported</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="Resolution">Resolution &amp; Workload</a></li>
-                                </ul>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Dashboard">Dashboard</a>
                             </li>
-                            <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle text-dark" href="#" id="adminManageMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    Manage
-                                </a>
-                                <ul class="dropdown-menu" aria-labelledby="adminManageMenu">
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="Users">User Management</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="Locations">Locations</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Admin" asp-action="OtherEquipment">Other Equipment</a></li>
-                                </ul>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="MostReported">Most Reported</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Tickets">All Tickets</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Users">User Management</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Locations">Locations</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="OtherEquipment">Other Equipment</a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="AuditLogs">Audit Logs</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Resolution">Resolution & Workload</a>
                             </li>
                         }
                     </ul>

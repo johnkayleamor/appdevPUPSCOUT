@@ -35,19 +35,6 @@ body {
   --pup-gold: #f2a900;
 }
 
-.pupscout-hero {
-  background-color: #fffaf0;
-  border-left: 6px solid var(--pup-maroon);
-  border-bottom: 3px solid var(--pup-gold);
-  border-radius: 0.5rem;
-}
-
-.pupscout-title {
-  color: var(--pup-maroon);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
 .pupscout-draft {
   display: inline-block;
   margin-left: 0.5rem;
@@ -59,36 +46,4 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   vertical-align: middle;
-}
-
-.btn-pupscout-primary {
-  color: #fff;
-  background-color: var(--pup-maroon);
-  border-color: var(--pup-maroon);
-}
-
-.btn-pupscout-primary:hover,
-.btn-pupscout-primary:focus {
-  color: #fff;
-  background-color: #660000;
-  border-color: #660000;
-}
-
-.btn-pupscout-outline {
-  color: var(--pup-maroon);
-  background-color: transparent;
-  border-color: var(--pup-maroon);
-}
-
-.btn-pupscout-outline:hover,
-.btn-pupscout-outline:focus {
-  color: #fff;
-  background-color: var(--pup-maroon);
-  border-color: var(--pup-maroon);
-}
-
-@media (min-width: 576px) {
-  .navbar-nav .nav-link {
-    white-space: nowrap;
-  }
 }
