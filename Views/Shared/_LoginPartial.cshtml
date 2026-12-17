@@ -2,11 +2,23 @@
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
 
+@{
+    var roleNames = new List<string>();
+    if (SignInManager.IsSignedIn(User))
+    {
+        foreach (var roleClaim in User.FindAll(System.Security.Claims.ClaimTypes.Role))
+        {
+            roleNames.Add(roleClaim.Value);
+        }
+    }
+    var roleText = roleNames.Count > 0 ? string.Join(", ", roleNames) : "User";
+}
+
 <ul class="navbar-nav">
 @if (SignInManager.IsSignedIn(User))
 {
     <li class="nav-item">
-        <span class="nav-link text-dark">Hello @User.Identity?.Name!</span>
+        <span class="nav-link text-dark">@User.Identity?.Name (@roleText)</span>
     </li>
     <li class="nav-item">
         <form  class="form-inline" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">

@@ -29,3 +29,66 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+
+:root {
+  --pup-maroon: #800000;
+  --pup-gold: #f2a900;
+}
+
+.pupscout-hero {
+  background-color: #fffaf0;
+  border-left: 6px solid var(--pup-maroon);
+  border-bottom: 3px solid var(--pup-gold);
+  border-radius: 0.5rem;
+}
+
+.pupscout-title {
+  color: var(--pup-maroon);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.pupscout-draft {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--pup-gold);
+  border-radius: 0.25rem;
+  color: var(--pup-maroon);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.btn-pupscout-primary {
+  color: #fff;
+  background-color: var(--pup-maroon);
+  border-color: var(--pup-maroon);
+}
+
+.btn-pupscout-primary:hover,
+.btn-pupscout-primary:focus {
+  color: #fff;
+  background-color: #660000;
+  border-color: #660000;
+}
+
+.btn-pupscout-outline {
+  color: var(--pup-maroon);
+  background-color: transparent;
+  border-color: var(--pup-maroon);
+}
+
+.btn-pupscout-outline:hover,
+.btn-pupscout-outline:focus {
+  color: #fff;
+  background-color: var(--pup-maroon);
+  border-color: var(--pup-maroon);
+}
+
+@media (min-width: 576px) {
+  .navbar-nav .nav-link {
+    white-space: nowrap;
+  }
+}
