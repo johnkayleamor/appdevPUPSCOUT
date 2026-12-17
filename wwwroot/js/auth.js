@@ -1,8 +1,6 @@
 // Shared by the Login and Create Account pages.
 
-// Show / hide password.
-// Login calls togglePass() with no arguments (single password field).
-// Create Account calls togglePass('Input_Password', this).
+
 function togglePass(inputId, btn) {
     const passInput = document.getElementById(inputId || 'password');
     const button = btn || document.querySelector('.toggle-password');
@@ -17,7 +15,7 @@ function togglePass(inputId, btn) {
     }
 }
 
-// Custom role dropdown
+
 function toggleDropdown() {
     document.getElementById('role-dropdown').classList.toggle('open');
 }

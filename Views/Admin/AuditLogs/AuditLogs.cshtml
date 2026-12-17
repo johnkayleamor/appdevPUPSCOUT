@@ -1,0 +1,82 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "PUPSCOUT Audit Logs";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/audit-logs.css" asp-append-version="true" />
+}
+
+<main class="content">
+    <div class="head-row">
+        <h1>Audit Logs</h1>
+        <p>System-wide activity trail across ticket updates, assignments, and account actions.</p>
+    </div>
+
+    <form class="filter-bar" id="auditForm" method="get" onsubmit="applyFilters(event)">
+        <div class="filter-controls">
+            <div class="select-field" id="userDD">
+                <label>User</label>
+                <input type="hidden" name="user" id="userVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('userDD')">
+                    <span class="dd-label">All users</span>
+                    <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="userMenu"></div>
+            </div>
+
+            <div class="select-field" id="actionDD">
+                <label>Action</label>
+                <input type="hidden" name="action" id="actionVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('actionDD')">
+                    <span class="dd-label">All actions</span>
+                    <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="actionMenu"></div>
+            </div>
+
+            <div class="date-field">
+                <label for="startDate">Start date</label>
+                <input type="date" name="startDate" id="startDate" />
+            </div>
+
+            <div class="date-field">
+                <label for="endDate">End date</label>
+                <input type="date" name="endDate" id="endDate" />
+            </div>
+
+            <div class="btn-group">
+                <button type="submit" class="btn-primary">Filter</button>
+                <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
+            </div>
+        </div>
+        <span class="count-badge" id="countBadge">Showing 0 log entries</span>
+    </form>
+
+    <div class="card-box">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:center;">Id</th>
+                        <th>When</th>
+                        <th>Actor</th>
+                        <th>Action</th>
+                        <th style="text-align:center;">Ticket</th>
+                        <th>Target</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <!-- Razor merge: replace LOG_SAMPLES in script with @@foreach (var log in Model.Logs) -->
+                <tbody id="auditBody"></tbody>
+            </table>
+        </div>
+        <div class="pagination-row">
+            <span id="pageInfo">Page 1 of 1</span>
+            <div class="page-btns" id="pageBtns"></div>
+        </div>
+    </div>
+</main>
+
+@section Scripts {
+    <script src="~/js/admin/audit-logs.js" asp-append-version="true"></script>
+}

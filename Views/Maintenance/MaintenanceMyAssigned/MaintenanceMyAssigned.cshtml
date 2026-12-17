@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PUPSCOUT - My Assigned</title>
+
+  <link rel="stylesheet" href="~/css/maintenance/maintenance-my-assigned.css" />
+
+</head>
+<body>
+  <div class="backdrop" id="backdrop" onclick="toggleDrawer()"></div>
+
+  <aside class="sidebar" id="drawer">
+    <div>
+      <div class="brand-row">
+        <div class="brand">
+          <img src="pupscout-logo.jpg" alt="PUPSCOUT" />
+          <div class="brand-text"><h2>PUPSCOUT</h2><span>Campus Utility Tracker</span></div>
+        </div>
+        <button class="close-btn" onclick="toggleDrawer()">&times;</button>
+      </div>
+      <nav class="nav-list">
+        <a href="adminpage.html" class="nav-item">Home</a>
+        <a href="#" class="nav-item">Privacy</a>
+        <a href="submit-report.html" class="nav-item">Submit Report</a>
+        <a href="#" class="nav-item">Floor Map</a>
+        <a href="#" class="nav-item">My Reports</a>
+        <a href="notifications.html" class="nav-item">Notifications</a>
+        <a href="my-assigned.html" class="nav-item active">My Assigned</a>
+        <a href="adminpage.html" class="nav-item">Dashboard</a>
+        <a href="#" class="nav-item">Most Reported</a>
+        <a href="#" class="nav-item">All Tickets</a>
+        <a href="#" class="nav-item">User Management</a>
+        <a href="#" class="nav-item">Locations</a>
+        <a href="audit-logs.html" class="nav-item">Audit Logs</a>
+        <a href="#" class="nav-item">Resolution &amp; Workload</a>
+        <a href="login.html" class="nav-item">Logout</a>
+      </nav>
+    </div>
+    <div class="user-pill">
+      <div class="user-avatar">MP</div>
+      <div class="user-info"><strong>Maintenance Personnel</strong><span>maintenance@pup.edu.ph</span></div>
+    </div>
+  </aside>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <img src="pupscout-logo.jpg" alt="PUPSCOUT" />
+      <div class="brand-text"><h2>PUPSCOUT</h2><span>Campus Utility Tracker</span></div>
+    </div>
+    <div class="topbar-right">
+      <a href="notifications.html" style="color:var(--muted);display:flex;"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></a>
+      <a href="login.html" style="text-decoration:none;color:var(--muted);font-size:13px;">Logout</a>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="head-row">
+      <h1>My Assigned Tickets</h1>
+      <p>Tickets currently assigned to your account for inspection, repair, or verification.</p>
+    </div>
+
+    <form class="filter-bar" id="ticketForm" method="get" onsubmit="applyFilters(event)">
+      <div class="filter-controls">
+        <div class="select-field" id="statusDD">
+          <label>Status</label>
+          <input type="hidden" name="status" id="statusVal" value="" />
+          <button type="button" class="dd-trigger" onclick="toggleDD('statusDD')">
+            <span class="dd-label">All statuses</span>
+            <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="dd-menu" id="statusMenu"></div>
+        </div>
+
+        <div class="select-field" id="prioDD">
+          <label>Priority</label>
+          <input type="hidden" name="priority" id="prioVal" value="" />
+          <button type="button" class="dd-trigger" onclick="toggleDD('prioDD')">
+            <span class="dd-label">All priorities</span>
+            <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="dd-menu" id="prioMenu"></div>
+        </div>
+
+        <div class="btn-group">
+          <button type="submit" class="btn-primary">Filter</button>
+          <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
+        </div>
+      </div>
+      <span class="count-badge" id="countBadge">Showing 0 assigned tickets</span>
+    </form>
+
+    <div class="card-box">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket Code</th>
+              <th>Title</th>
+              <th>Location</th>
+              <th>Category</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Created</th>
+              <th style="text-align:center;">Action</th>
+            </tr>
+          </thead>
+          <!-- Razor merge: replace TICKET_SAMPLES in script with @@foreach (var item in Model) -->
+          <tbody id="ticketBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="~/js/maintenance/maintenance-my-assigned.js"></script>
+</body>
+</html>

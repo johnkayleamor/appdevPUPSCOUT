@@ -1,0 +1,145 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "PUPSCOUT Ticket Details";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/ticket.css" asp-append-version="true" />
+}
+
+<main class="content">
+    <div class="page-head">
+        <div>
+            <h1>Ticket Details</h1>
+            <p id="headTracking">Official campus utility and hardware report record.</p>
+        </div>
+        <a asp-controller="Notifications" asp-action="Index" class="back-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Back to Notifications</span>
+        </a>
+    </div>
+
+    <div class="ticket-card">
+        <div class="ticket-banner">
+            <span class="ticket-banner-title">PUPSCOUT Service Ticket</span>
+        </div>
+
+        <div class="sketch-layout">
+            <div class="left-panel section-block">
+                <div class="section-title">Report</div>
+                <div class="table-wrap">
+                    <table class="info-table">
+                        <tbody>
+                            <tr>
+                                <th>Tracking</th>
+                                <td class="mono" id="fieldTracking">-</td>
+                            </tr>
+                            <tr>
+                                <th>Status</th>
+                                <td id="fieldStatus">-</td>
+                            </tr>
+                            <tr>
+                                <th>Category</th>
+                                <td id="fieldCategory">-</td>
+                            </tr>
+                            <tr>
+                                <th>Equipment</th>
+                                <td id="fieldEquipment">-</td>
+                            </tr>
+                            <tr>
+                                <th>Location</th>
+                                <td id="fieldLocation">-</td>
+                            </tr>
+                            <tr>
+                                <th>Reporter</th>
+                                <td id="fieldReporter">-</td>
+                            </tr>
+                            <tr>
+                                <th>Assignee</th>
+                                <td id="fieldAssignee">-</td>
+                            </tr>
+                            <tr>
+                                <th>Created</th>
+                                <td class="mono" id="fieldCreated">-</td>
+                            </tr>
+                            <tr>
+                                <th>Description</th>
+                                <td class="desc-cell" id="fieldDescription">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="section-block">
+                    <div class="section-title">Timeline</div>
+                    <div class="table-wrap">
+                        <table class="log-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Status</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody id="timelineBody">
+                                <tr>
+                                    <td colspan="3" class="empty-cell">No timeline entries yet.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="right-bottom-row">
+                    <div class="section-block">
+                        <div class="section-title">Notes</div>
+                        <div class="table-wrap">
+                            <table class="log-table">
+                                <thead>
+                                    <tr>
+                                        <th>Note</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="notesBody">
+                                    <tr>
+                                        <td class="empty-cell">No notes yet.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Comments</div>
+                        <div class="table-wrap">
+                            <table class="log-table">
+                                <thead>
+                                    <tr>
+                                        <th>Comment</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="commentsBody">
+                                    <tr>
+                                        <td class="empty-cell">No comments yet.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sheet-footer">
+            <a asp-controller="Tickets" asp-action="Index" class="btn-primary">Back to All Tickets</a>
+        </div>
+    </div>
+</main>
+
+@section Scripts {
+    <script src="~/js/admin/ticket.js" asp-append-version="true"></script>
+}

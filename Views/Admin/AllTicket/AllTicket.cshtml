@@ -1,0 +1,105 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "PUPSCOUT All Tickets";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/all-ticket.css" asp-append-version="true" />
+}
+
+<main class="content">
+    <div class="head-row">
+        <h1>All Tickets</h1>
+        <p>Manage all reported campus facility and hardware tickets, assignments, and priorities.</p>
+    </div>
+
+    <form class="filter-bar" id="allTicketsForm" method="get" onsubmit="applyFilters(event)">
+        <div class="filter-controls">
+            <div class="select-field" id="statusDD">
+                <label>Status</label>
+                <input type="hidden" name="status" id="statusVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('statusDD')">
+                    <span class="dd-label">All statuses</span>
+                    <svg class="dd-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="statusMenu"></div>
+            </div>
+
+            <div class="select-field" id="prioDD">
+                <label>Priority</label>
+                <input type="hidden" name="priority" id="prioVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('prioDD')">
+                    <span class="dd-label">All priorities</span>
+                    <svg class="dd-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="prioMenu"></div>
+            </div>
+
+            <div class="select-field" id="catDD">
+                <label>Category</label>
+                <input type="hidden" name="category" id="catVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('catDD')">
+                    <span class="dd-label">All categories</span>
+                    <svg class="dd-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="catMenu"></div>
+            </div>
+
+            <div class="select-field" id="assignDD">
+                <label>Assignee</label>
+                <input type="hidden" name="assignee" id="assignVal" value="" />
+                <button type="button" class="dd-trigger" onclick="toggleDD('assignDD')">
+                    <span class="dd-label">All assignees</span>
+                    <svg class="dd-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                <div class="dd-menu" id="assignMenu"></div>
+            </div>
+
+            <div class="date-field">
+                <label for="fromDate">From</label>
+                <input type="date" name="from" id="fromDate" />
+            </div>
+
+            <div class="date-field">
+                <label for="toDate">To</label>
+                <input type="date" name="to" id="toDate" />
+            </div>
+
+            <div class="search-field">
+                <label for="searchBox">Tracking / Keyword</label>
+                <input type="text" name="q" id="searchBox" placeholder="Tracking or..." />
+            </div>
+
+            <div class="btn-group">
+                <button type="submit" class="btn-primary">Filter</button>
+                <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
+            </div>
+        </div>
+        <span class="count-badge" id="countBadge">Showing 0 tickets</span>
+    </form>
+
+    <div class="card-box">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tracking</th>
+                        <th>Room / Equipment</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Reporter</th>
+                        <th>Assignee</th>
+                        <th>Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <!-- Razor merge: replace TICKET_SAMPLES in script with @@foreach (var t in Model.Tickets) -->
+                <tbody id="ticketsBody"></tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+@section Scripts {
+    <script src="~/js/admin/all-ticket.js" asp-append-version="true"></script>
+}

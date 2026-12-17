@@ -1,0 +1,97 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "User Management";
+    // This view is intentionally left empty. The User Management page is fully implemented in the associated JavaScript file (user-management.js) and does not require server-side rendering of content.
+}
+
+<div class="um" data-user-management-page>
+    <div class="um-header">
+        <div>
+            <h1>User Management</h1>
+            <p>Manage user roles, access and report activity.</p>
+        </div>
+    </div>
+
+    <div class="um-toast" data-um-toast hidden></div>
+
+    <section class="um-section">
+        <div class="um-section-head">
+            <div>
+                <h2>Users</h2>
+                <p>Review accounts and manage permissions.</p>
+            </div>
+            <span class="um-count" data-user-count>0 users</span>
+        </div>
+
+        <div class="um-list" data-user-list>
+            <div class="um-empty-card" data-um-empty>
+                No users to display yet.
+            </div>
+        </div>
+    </section>
+
+   
+    <template data-user-card-template>
+        <article class="um-card" data-user-card data-status="Active">
+            <div class="um-card-top">
+                <div class="um-user-meta">
+                    <h3 class="um-email" data-user-email></h3>
+                    <p class="um-current-role" data-current-role-text></p>
+                </div>
+
+                <div class="um-stat-group">
+                    <span class="um-stat-label">STATUS</span>
+                    <span class="um-status-pill is-active" data-status-pill>
+                        <span class="um-status-dot"></span>
+                        <span data-status-label>Active</span>
+                    </span>
+                </div>
+
+                <div class="um-stat-group">
+                    <span class="um-stat-label">INVALID REPORTS</span>
+                    <span class="um-invalid-count" data-invalid-count>0</span>
+                </div>
+            </div>
+
+            <hr class="um-divider" />
+
+            <div class="um-card-bottom">
+                <form class="um-role-form" data-role-form>
+                    <label class="um-field-label">CHANGE ROLE</label>
+                    <div class="um-control-row">
+                        <select class="um-select" data-role-select aria-label="Change role">
+                            <option value="Admin">Admin</option>
+                            <option value="Student">Student</option>
+                            <option value="Teacher/Faculty">Teacher/Faculty</option>
+                            <option value="IT Equipment Personnel">IT Equipment Personnel</option>
+                            <option value="Maintenance Personnel">Maintenance Personnel</option>
+                        </select>
+                        <button type="submit" class="um-btn um-btn-primary">Save</button>
+                    </div>
+                </form>
+
+                <form class="um-action-form" data-action-form>
+                    <label class="um-field-label">ACCOUNT ACTIONS</label>
+                    <div class="um-control-row um-action-row">
+                        <select class="um-select" data-action-select aria-label="Select action">
+                            <option value="" selected disabled>Select action</option>
+                            <option value="Suspend 7d">Suspend 7d</option>
+                            <option value="Suspend 30d">Suspend 30d</option>
+                            <option value="Deactivate">Deactivate</option>
+                            <option value="Reactivate">Reactivate</option>
+                        </select>
+                        <input type="text"
+                               class="um-input"
+                               data-action-reason
+                               placeholder="Reason"
+                               aria-label="Reason" />
+                        <button type="submit" class="um-btn um-btn-primary">Apply action</button>
+                    </div>
+                </form>
+            </div>
+        </article>
+    </template>
+</div>
+
+<link rel="stylesheet" href="~/css/admin/user-management.css" asp-append-version="true" />
+<script src="~/js/admin/user-management.js" asp-append-version="true"></script>

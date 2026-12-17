@@ -1,0 +1,42 @@
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleDrawer()"></div>
+
+<aside class="sidebar" id="sidebarDrawer">
+  <div>
+    <div class="brand-row">
+      <div class="brand">
+        <img src="~/images/pupscout-logo.jpg" alt="PUPSCOUT" />
+        <div class="brand-text">
+          <h2>PUPSCOUT</h2>
+          <span>Campus Utility Tracker</span>
+        </div>
+      </div>
+      <button type="button" class="close-drawer-btn" onclick="toggleDrawer()" aria-label="Close menu">&times;</button>
+    </div>
+
+    <nav class="nav-list">
+      <a asp-area="" asp-controller="Home" asp-action="Index" class="nav-item">Home</a>
+      <a asp-area="" asp-controller="Home" asp-action="Privacy" class="nav-item">Privacy</a>
+      <a asp-area="" asp-controller="Dashboard" asp-action="Dashboard" class="nav-item active">Dashboard</a>
+      <a asp-area="" asp-controller="Report" asp-action="Index" class="nav-item">Submit Report</a>
+      <a asp-area="" asp-controller="Floor" asp-action="index" class="nav-item">Floor Map</a>
+      <a asp-area="" asp-controller="MyReport" asp-action="MyReport" class="nav-item">My Reports</a>
+      <a asp-area="" asp-controller="MyAssigned" asp-action="MyAssigned" class="nav-item">My Assigned</a>
+      <a asp-area="" asp-controller="MostReported" asp-action="MostReported" class="nav-item">Most Reported</a>
+      <a asp-area="" asp-controller="Ticket" asp-action="Ticket" class="nav-item">All Tickets</a>
+      <a asp-area="" asp-controller="UserManagement" asp-action="UserManagement" class="nav-item">User Management</a>
+      <a asp-area="" asp-controller="Locations" asp-action="Locations" class="nav-item">Locations</a>
+      <a asp-area="" asp-controller="AuditLogs" asp-action="AuditLogs" class="nav-item">Audit Logs</a>
+      <a asp-area="" asp-controller="ResolutionWorkload" asp-action="ResolutionWorkload" class="nav-item">Resolution &amp; Workload</a>
+      <a asp-area="" asp-controller="Notif" asp-action="Notif" class="nav-item">Notifications</a>
+      <a asp-area="Identity" asp-page="/Account/Login" class="nav-item">Logout</a>
+    </nav>
+  </div>
+
+  <div class="user-pill">
+    <div class="user-avatar">AD</div>
+    <div class="user-info">
+      <strong>Admin</strong>
+      <span>admin@pup.edu.ph</span>
+    </div>
+  </div>
+</aside>
