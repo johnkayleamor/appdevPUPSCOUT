@@ -1,24 +1,8 @@
 ﻿@{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Home Page";
 }
 
-<section class="pupscout-hero p-4 p-md-5 mb-4">
-    <h1 class="pupscout-title display-5 mb-3">PUPSCOUT</h1>
-    <p class="lead mb-4">
-        PUPSCOUT is the PUP campus facilities reporting system where students, teachers, and staff report room and equipment problems.
-        It sends each report to the right personnel and lets you follow the work from submission to resolution.
-    </p>
-    <div class="d-flex flex-wrap gap-2">
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            <a class="btn btn-pupscout-primary" asp-area="" asp-controller="Tickets" asp-action="Create">Submit Report</a>
-            <a class="btn btn-pupscout-outline" asp-area="" asp-controller="Tickets" asp-action="Map">Floor Map</a>
-            <a class="btn btn-pupscout-outline" asp-area="" asp-controller="Tickets" asp-action="MyReports">My Reports</a>
-        }
-        else
-        {
-            <a class="btn btn-pupscout-primary" asp-area="Identity" asp-page="/Account/Login">Login</a>
-            <a class="btn btn-pupscout-outline" asp-area="Identity" asp-page="/Account/Register">Register</a>
-        }
-    </div>
-</section>
+<div class="text-center">
+    <h1 class="display-4">Welcome</h1>
+    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+</div>
