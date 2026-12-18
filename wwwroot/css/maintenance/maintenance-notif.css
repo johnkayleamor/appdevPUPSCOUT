@@ -1,0 +1,159 @@
+:root {
+  --maroon: #7A0000;
+  --bg-gray: #F5F6F8;
+  --white: #FFFFFF;
+  --text-dark: #1E293B;
+  --text-muted: #64748B;
+  --border: #E2E8F0;
+}
+
+.content {
+  padding: 24px 28px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.page-head h1 {
+  font-size: 22px;
+}
+
+.page-head p {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.btn-outline {
+  background: var(--white);
+  color: var(--maroon);
+  border: 1px solid #E7C6C6;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-outline:hover {
+  background: #FCEAEA;
+}
+
+.notif-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.notif-empty {
+  text-align: center;
+  padding: 44px 18px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.notif-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  text-decoration: none;
+  color: inherit;
+  border-bottom: 1px solid var(--border);
+}
+
+.notif-item:last-child {
+  border-bottom: none;
+}
+
+.notif-item:hover {
+  background: #F8FAFC;
+}
+
+.notif-item.unread {
+  background: #FFF8F8;
+}
+
+.notif-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.notif-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--maroon);
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.notif-item:not(.unread) .notif-dot {
+  background: #CBD5E1;
+}
+
+.notif-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.code-tag {
+  color: var(--maroon);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+.notif-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.notif-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.notif-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.chev {
+  font-size: 18px;
+  color: #94A3B8;
+}
+
+@media (max-width: 600px) {
+  .content {
+    padding: 18px 16px;
+  }
+
+  .notif-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .notif-right {
+    width: 100%;
+    justify-content: space-between;
+    padding-left: 20px;
+    text-align: left;
+  }
+}

@@ -1,0 +1,68 @@
+@{
+    Layout = "~/Views/Shared/_MaintenanceLayout.cshtml";
+    ViewData["Title"] = "PUPSCOUT My Assigned";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/maintenance/maintenance-my-assigned.css" asp-append-version="true" />
+}
+
+<div class="page-head">
+    <h1>Assigned Tickets</h1>
+    <p>Tickets assigned to maintenancepersonnel@pup.edu.ph</p>
+</div>
+
+<section class="panel-card">
+    <form class="filter-bar" id="assignedFilterForm">
+        <div class="select-field" id="statusDD">
+            <input type="hidden" name="Status" id="statusVal" value="" />
+            <button type="button" class="dd-trigger" id="statusTrigger">
+                <span class="dd-label">All statuses</span>
+                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <div class="dd-menu" id="statusMenu"></div>
+        </div>
+
+        <div class="select-field" id="priorityDD">
+            <input type="hidden" name="Priority" id="priorityVal" value="" />
+            <button type="button" class="dd-trigger" id="priorityTrigger">
+                <span class="dd-label">All priorities</span>
+                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+            </button>
+            <div class="dd-menu" id="priorityMenu"></div>
+        </div>
+
+        <button type="submit" class="btn-filter">Filter</button>
+        <button type="button" class="btn-reset" id="resetFiltersBtn">Reset</button>
+    </form>
+
+    <!-- Razor merge: render assigned ticket records from backend model when connected -->
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tracking</th>
+                    <th>Room / Equipment</th>
+                    <th>Category</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Reporter</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="assignedTicketsBody">
+                <tr class="empty-row">
+                    <td colspan="7">No assigned tickets yet.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+
+@section Scripts {
+    <script src="~/js/maintenance/maintenance-my-assigned.js" asp-append-version="true"></script>
+}

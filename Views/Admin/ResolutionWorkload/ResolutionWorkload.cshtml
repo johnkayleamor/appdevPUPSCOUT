@@ -1,0 +1,123 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "PUPSCOUT Resolution & Workload";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/resolution-workload.css" asp-append-version="true" />
+}
+
+<main class="content">
+    <div class="top-head">
+        <div class="head-info">
+            <h1>Resolution time and staff workload</h1>
+            <p>Turnaround metrics, category completion averages, staff load, and report sources.</p>
+        </div>
+        <form class="filter-controls" method="get" onsubmit="applyRange(event)">
+            <label for="fromDate">From</label>
+            <input type="date" name="from" id="fromDate" />
+            <label for="toDate">To</label>
+            <input type="date" name="to" id="toDate" />
+            <button type="submit" class="btn-primary">Apply</button>
+            <button type="button" class="btn-secondary" onclick="resetRange()">Reset</button>
+        </form>
+    </div>
+
+    <div class="main-grid">
+        <div class="card-box">
+            <h2 class="sec-title">Resolution time</h2>
+            <p class="sec-sub">Time to completion (Created to when staff marked work done) is the main measure. Auto-closed tickets include verification wait time in time to closed.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Measure</th>
+                            <th style="text-align:center;">Average hours</th>
+                            <th style="text-align:center;">Tickets</th>
+                        </tr>
+                    </thead>
+                    <!-- Razor merge: bind Model.AvgCompletionHours & Model.AvgClosedHours -->
+                    <tbody>
+                        <tr><td>Time to completion</td><td class="num">N/A</td><td class="num">0</td></tr>
+                        <tr><td>Time to closed</td><td class="num">N/A</td><td class="num">0</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sub-label">By category</div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th style="text-align:center;">Total</th>
+                            <th style="text-align:center;">Completed</th>
+                            <th style="text-align:center;">Avg completion hrs</th>
+                            <th style="text-align:center;">Closed</th>
+                            <th style="text-align:center;">Avg closed hrs</th>
+                        </tr>
+                    </thead>
+                    <!-- Razor merge: replace empty row with @@foreach (var cat in Model.ByCategory) -->
+                    <tbody>
+                        <tr><td colspan="6" class="empty-cell">No category records yet.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="chart-box">
+                <div class="bar-wrap"><canvas id="catChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="right-stack">
+            <div class="card-box">
+                <h2 class="sec-title">Staff workload</h2>
+                <p class="sec-sub">Active open and resolved tickets per assigned personnel.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Staff</th>
+                                <th>Role</th>
+                                <th style="text-align:center;">Open</th>
+                                <th style="text-align:center;">Closed</th>
+                            </tr>
+                        </thead>
+                        <!-- Razor merge: replace empty row with @@foreach (var s in Model.StaffWorkload) -->
+                        <tbody>
+                            <tr><td colspan="4" class="empty-cell">No staff workload records yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card-box" style="flex:1;">
+                <h2 class="sec-title">Report source</h2>
+                <p class="sec-sub">Breakdown of how tickets were submitted.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Source</th>
+                                <th style="text-align:center;">Count</th>
+                                <th style="text-align:center;">Percent</th>
+                            </tr>
+                        </thead>
+                        <!-- Razor merge: replace empty row with @@foreach (var src in Model.ReportSources) -->
+                        <tbody>
+                            <tr><td colspan="3" class="empty-cell">No report source records yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="total-pill">Total: 0</div>
+                <div class="pie-box">
+                    <div class="pie-wrap"><canvas id="sourceChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="~/js/admin/resolution-workload.js" asp-append-version="true"></script>
+}

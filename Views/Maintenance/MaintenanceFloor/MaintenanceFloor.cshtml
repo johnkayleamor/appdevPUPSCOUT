@@ -1,0 +1,94 @@
+@{
+    Layout = "~/Views/Shared/_MaintenanceLayout.cshtml";
+    ViewData["Title"] = "Floor Map";
+}
+
+<link rel="stylesheet" href="~/css/maintenance/maintenance-floor-map.css" asp-append-version="true" />
+
+<div class="floor-page">
+    <h1 class="page-heading">Floor Map</h1>
+
+    <section class="toolbar-card" aria-label="Floor controls">
+        <div class="toolbar-left">
+            <label for="floor-select" class="toolbar-label">Floor</label>
+            <select id="floor-select" class="floor-select"></select>
+            <span id="toolbar-room-count" class="toolbar-meta">18 rooms</span>
+        </div>
+
+        <div class="toolbar-right">
+            <button type="button" id="add-floor-btn" class="btn-outline-crimson">+ Add Floor</button>
+            <button type="button" id="add-room-btn" class="btn-solid-crimson">+ Add Room</button>
+        </div>
+    </section>
+
+    <p id="floor-notice" class="floor-notice" role="status" hidden></p>
+
+    <div class="floor-workspace">
+        <section class="map-card" aria-label="Floor map view">
+            <div class="map-card-header">
+                <div>
+                    <h2 id="floor-title" class="map-floor-title">Floor 1</h2>
+                    <p class="map-subtitle">Select a room to view its details.</p>
+                </div>
+                <span id="map-room-pill" class="room-count-pill">18 rooms</span>
+            </div>
+
+            <div class="legend">
+                <span class="legend-item"><i class="dot green"></i>No open reports</span>
+                <span class="legend-item"><i class="dot yellow"></i>In progress</span>
+                <span class="legend-item"><i class="dot red"></i>Unresolved</span>
+            </div>
+
+            <div class="map-stage">
+                <div id="map-container" class="map-container"></div>
+            </div>
+        </section>
+
+        <aside id="room-panel" class="details-card" aria-label="Room details">
+            <div class="details-kicker">ROOM DETAILS</div>
+            <p class="details-empty">Select a room on the map to view its details.</p>
+        </aside>
+    </div>
+</div>
+
+<dialog id="add-floor-dialog" class="app-dialog">
+    <form id="add-floor-form" novalidate>
+        <h4>Add Floor</h4>
+
+        <label for="new-floor-name" class="field-label">Floor name</label>
+        <input id="new-floor-name" type="text" class="field-input" maxlength="40"
+               placeholder="e.g., Floor 2" autocomplete="off" />
+
+        <label for="new-floor-template" class="field-label">Map template</label>
+        <select id="new-floor-template" class="field-input"></select>
+
+        <p class="dialog-hint">All rooms in the template start unconfigured until added.</p>
+        <p id="add-floor-error" class="form-error" role="alert" hidden></p>
+
+        <div class="dialog-actions">
+            <button type="button" id="add-floor-cancel" class="btn-secondary">Cancel</button>
+            <button type="submit" id="add-floor-submit" class="btn-solid-crimson">Create Floor</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="add-room-dialog" class="app-dialog">
+    <form id="add-room-form" novalidate>
+        <h4>Add Room</h4>
+
+        <label for="new-room-slot" class="field-label">Select room (room-1 to room-18)</label>
+        <select id="new-room-slot" class="field-input"></select>
+
+        <p id="add-room-error" class="form-error" role="alert" hidden></p>
+
+        <div class="dialog-actions">
+            <button type="button" id="add-room-cancel" class="btn-secondary">Cancel</button>
+            <button type="submit" id="add-room-submit" class="btn-solid-crimson">Add Room</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/maintenance/maintenance-floor-data.js" asp-append-version="true"></script>
+    <script src="~/js/maintenance/maintenance-floor-map.js" asp-append-version="true"></script>
+}

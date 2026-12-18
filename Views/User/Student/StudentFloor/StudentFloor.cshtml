@@ -1,0 +1,54 @@
+@{
+    Layout = "~/Views/Shared/_StudentTeacherLayout.cshtml";
+    ViewData["Title"] = "Floor Map";
+}
+
+<link rel="stylesheet" href="~/css/user/user-floor-map.css" asp-append-version="true" />
+
+<div class="floor-page">
+    <h1 class="page-heading">Floor Map</h1>
+
+    <section class="toolbar-card" aria-label="Floor controls">
+        <div class="toolbar-left">
+            <label for="floor-select" class="toolbar-label">Floor</label>
+            <select id="floor-select" class="floor-select"></select>
+            <span id="toolbar-room-count" class="toolbar-meta">18 rooms</span>
+        </div>
+        <div class="toolbar-right">
+            <a asp-controller="Tickets" asp-action="Create" class="btn-outline-crimson">+ Submit Report</a>
+        </div>
+    </section>
+
+    <div class="floor-workspace">
+        <section class="map-card" aria-label="Floor map view">
+            <div class="map-card-header">
+                <div>
+                    <h2 id="floor-title" class="map-floor-title">Floor 1</h2>
+                    <p class="map-subtitle">Select a room to view its details.</p>
+                </div>
+                <span id="map-room-pill" class="room-count-pill">18 rooms</span>
+            </div>
+
+            <div class="legend">
+                <span class="legend-item"><i class="dot gray"></i>Not configured</span>
+                <span class="legend-item"><i class="dot green"></i>No open reports</span>
+                <span class="legend-item"><i class="dot yellow"></i>In progress</span>
+                <span class="legend-item"><i class="dot red"></i>Unresolved</span>
+            </div>
+
+            <div class="map-stage">
+                <div id="map-container" class="map-container"></div>
+            </div>
+        </section>
+
+        <aside id="room-panel" class="details-card" aria-label="Room details">
+            <div class="details-kicker">ROOM DETAILS</div>
+            <p class="details-empty">Select a room on the map to view its details.</p>
+        </aside>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/user/user-floor-data.js" asp-append-version="true"></script>
+    <script src="~/js/user/user-floor-map.js" asp-append-version="true"></script>
+}

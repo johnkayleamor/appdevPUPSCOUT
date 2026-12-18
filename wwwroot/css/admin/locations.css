@@ -1,0 +1,160 @@
+:root {
+    --loc-primary: #941727;
+    --loc-primary-soft: #f9edef;
+    --loc-surface: #f8f8fa;
+    --loc-border: #e8e8ea;
+    --loc-muted: #7b7984;
+    --loc-text: #22262d;
+    --loc-font: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.loc {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 32px 16px 48px;
+    font-family: var(--loc-font);
+    color: var(--loc-text);
+}
+
+.loc-header h1 {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+}
+
+.loc-header p {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--loc-muted);
+}
+
+.loc-toast {
+    margin-top: 16px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--loc-primary-soft);
+    color: var(--loc-primary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.loc-card {
+    margin-top: 22px;
+    padding: 22px 24px;
+    background: #ffffff;
+    border: 1px solid var(--loc-border);
+    border-radius: 14px;
+}
+
+.loc-card h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.loc-sub {
+    margin: 3px 0 16px;
+    font-size: 12px;
+    color: var(--loc-muted);
+}
+
+.loc-add-row,
+.loc-item-row,
+.loc-inline-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.loc-item-row {
+    margin-top: 10px;
+}
+
+.loc-inline-form {
+    flex: 1;
+    min-width: 0;
+}
+
+.loc-flex-1 {
+    flex: 1;
+    min-width: 0;
+}
+
+.loc-input,
+.loc-select {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    font-family: var(--loc-font);
+    color: var(--loc-text);
+    background: var(--loc-surface);
+    border: 1px solid var(--loc-border);
+    border-radius: 8px;
+}
+
+.loc-item-row .loc-input,
+.loc-item-row .loc-select {
+    background: #ffffff;
+}
+
+.loc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--loc-text);
+    white-space: nowrap;
+    padding: 0 4px;
+    cursor: pointer;
+}
+
+.loc-check input[type="checkbox"] {
+    accent-color: var(--loc-primary);
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+.loc-btn {
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    font-family: var(--loc-font);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.loc-btn-primary {
+    background: var(--loc-primary);
+    color: #ffffff;
+}
+
+.loc-btn-ghost {
+    background: transparent;
+    color: var(--loc-text);
+}
+
+.loc-btn-ghost:hover {
+    background: var(--loc-surface);
+}
+
+.loc-btn-soft-danger {
+    background: var(--loc-primary-soft);
+    color: var(--loc-primary);
+}
+
+@media (max-width: 768px) {
+    .loc-add-row,
+    .loc-item-row,
+    .loc-inline-form {
+        flex-wrap: wrap;
+    }
+
+    .loc-flex-1 {
+        flex: 1 1 100%;
+    }
+}

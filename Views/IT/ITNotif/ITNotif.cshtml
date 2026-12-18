@@ -1,0 +1,25 @@
+@{
+    ViewData["Title"] = "Notifications - IT Personnel";
+    Layout = "~/Views/Shared/_ITLayout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/it/it-notif.css" asp-append-version="true" />
+}
+
+<div class="page-head">
+    <div>
+        <h1>Notifications</h1>
+        <p id="unreadText">0 unread report alerts</p>
+    </div>
+    <button type="button" class="btn-outline" id="markAllReadBtn">Mark all read</button>
+</div>
+
+<!-- Razor merge: render notification items from backend model when available -->
+<div class="notif-card" id="notifList">
+    <div class="notif-empty">No notifications yet. Connect backend records to display report alerts.</div>
+</div>
+
+@section Scripts {
+    <script src="~/js/it/it-notif.js" asp-append-version="true"></script>
+}

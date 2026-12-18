@@ -1,0 +1,53 @@
+@{
+    ViewData["Title"] = "My Reports - IT Personnel";
+    Layout = "~/Views/Shared/_ITLayout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/it/it-my-reports.css" asp-append-version="true" />
+}
+
+<div class="page-head">
+    <div>
+        <h1>My Reports</h1>
+        <p>Submitted utility and hardware reports by itpersonnel@pup.edu.ph</p>
+    </div>
+</div>
+
+<section class="panel-card">
+    <form class="lookup-row" id="reportLookupForm">
+        <input type="text" class="lookup-input" id="trackingLookup" placeholder="Tracking number" aria-label="Tracking number" />
+        <button type="submit" class="btn-lookup">Lookup</button>
+    </form>
+
+    <div class="filter-tabs" role="tablist" aria-label="Report status filter">
+        <button type="button" class="filter-tab active" data-filter="All">All</button>
+        <button type="button" class="filter-tab" data-filter="Open">Open</button>
+        <button type="button" class="filter-tab" data-filter="Closed">Closed</button>
+    </div>
+
+    <!-- Razor merge: bind user-submitted report records when connected -->
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tracking</th>
+                    <th>Category</th>
+                    <th>Location</th>
+                    <th>Equipment</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody id="myReportsBody">
+                <tr class="empty-row">
+                    <td colspan="6">No reports submitted yet.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="~/js/it/it-my-reports.js" asp-append-version="true"></script>
+}

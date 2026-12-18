@@ -1,0 +1,45 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+
+    string NavClass(string targetController) =>
+        string.Equals(controller, targetController, StringComparison.OrdinalIgnoreCase)
+            ? "nav-item active"
+            : "nav-item";
+}
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleDrawer()"></div>
+
+<aside class="sidebar" id="sidebarDrawer">
+  <div>
+    <div class="brand-row">
+      <div class="brand">
+        <img src="~/images/pupscout-logo.jpg" alt="PUPSCOUT" />
+        <div class="brand-text">
+          <h2>PUPSCOUT</h2>
+          <span>Campus Utility Tracker</span>
+        </div>
+      </div>
+      <button type="button" class="close-drawer-btn" onclick="toggleDrawer()" aria-label="Close menu">&times;</button>
+    </div>
+
+    <nav class="nav-list">
+        <a asp-area="" asp-controller="ITHome" asp-action="ITHome" class="nav-item">Home</a>
+      <a asp-area="" asp-controller="ITPrivacy" asp-action="ITPrivacy" class="nav-item">Privacy</a>
+      <a asp-area="" asp-controller="ITReport" asp-action="ITReport" class="@NavClass("ITReport")">Submit Report</a>
+      <a asp-area="" asp-controller="ITMyReport" asp-action="ITMyReport" class="@NavClass("ITMyReport")">My Reports</a>
+      <a asp-area="" asp-controller="ITMyAssigned" asp-action="ITMyAssigned" class="@NavClass("ITMyAssigned")">My Assigned</a>
+      <a asp-area="" asp-controller="ITFloor" asp-action="ITFloor" class="@NavClass("ITFloor")">Floor Map</a>
+      <a asp-area="" asp-controller="ITAvailability" asp-action="ITAvailability" class="@NavClass("ITAvailability")">My Availability</a>
+      <a asp-area="" asp-controller="ITNotif" asp-action="ITNotif" class="@NavClass("ITNotif")">Notifications</a>
+      <a asp-area="" asp-controller="Account" asp-action="Login" class="nav-item">Logout</a>
+    </nav>
+  </div>
+
+  <div class="user-pill">
+    <div class="user-avatar">IT</div>
+    <div class="user-info">
+      <strong>IT Personnel</strong>
+      <span>itpersonnel@pup.edu.ph</span>
+    </div>
+  </div>
+</aside>

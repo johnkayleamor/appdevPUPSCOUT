@@ -1,0 +1,200 @@
+const STATUS_TEXT = {
+  none: "Not configured",
+  green: "No open reports",
+  yellow: "In progress",
+  red: "Unresolved"
+};
+
+let currentFloor = null;
+let selectedRoomId = null;
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+function updateRoomCountBadges() {
+  const maxRooms = FloorData.getMaxRooms();
+  const label = `${maxRooms} rooms`;
+  const toolbarBadge = document.getElementById("toolbar-room-count");
+  const mapBadge = document.getElementById("map-room-pill");
+  if (toolbarBadge) toolbarBadge.textContent = label;
+  if (mapBadge) mapBadge.textContent = label;
+}
+
+function resetPanel() {
+  selectedRoomId = null;
+  document.getElementById("room-panel").innerHTML = `
+    <div class="details-kicker">ROOM DETAILS</div>
+    <p class="details-empty">Select a room on the map to view its details.</p>
+  `;
+}
+
+function showRoomSummary(floor, svgRoomId) {
+  selectedRoomId = svgRoomId;
+  const panel = document.getElementById("room-panel");
+  const room = floor.rooms[svgRoomId];
+  const roomName = room ? room.name : "Room " + svgRoomId.replace("room-", "");
+
+  if (!room) {
+    panel.innerHTML = `
+      <div class="details-kicker">ROOM DETAILS</div>
+      <div class="room-header-row">
+        <h3 class="room-heading">${esc(roomName)}</h3>
+      </div>
+      <div class="status-badge-pill status-none">
+        <i class="dot gray"></i>
+        <span>${esc(STATUS_TEXT.none)}</span>
+      </div>
+      <hr class="details-divider" />
+      <p class="pending-count"><b>Open reports:</b> 0</p>
+      <p class="setup-copy">No reports submitted for this room.</p>
+    `;
+    return;
+  }
+
+  const status = FloorData.getRoomStatus(room);
+  const openCount = FloorData.getOpenReportCount(room);
+
+  panel.innerHTML = `
+    <div class="details-kicker">ROOM DETAILS</div>
+    <div class="room-header-row">
+      <h3 class="room-heading">${esc(roomName)}</h3>
+    </div>
+    <div class="status-badge-pill status-${status}">
+      <i class="dot ${status === "none" ? "gray" : status}"></i>
+      <span>${esc(STATUS_TEXT[status] ?? STATUS_TEXT.none)}</span>
+    </div>
+    <hr class="details-divider" />
+    <p class="pending-count"><b>Open reports:</b> ${openCount}</p>
+    <p class="setup-copy">${openCount === 0 ? "No reports submitted for this room." : "Reports are currently being reviewed for this room."}</p>
+  `;
+}
+
+function applyRoomStatusClass(el, status) {
+  el.classList.remove("room", "status-none", "status-gray", "status-green", "status-yellow", "status-red");
+  el.classList.add("room", "status-" + status);
+}
+
+function getRoomDisplayLabel(floor, roomId) {
+  const room = floor?.rooms?.[roomId];
+  if (room && String(room.name || "").trim()) {
+    return String(room.name).trim();
+  }
+  return roomId.replace("room-", "");
+}
+
+function syncRoomLabelVisual(floor, roomId) {
+  const el = document.querySelector(`#map-container #${CSS.escape(roomId)}`);
+  if (!el || !el.parentNode || typeof el.getBBox !== "function") return;
+  const b = el.getBBox();
+  const labelText = getRoomDisplayLabel(floor, roomId);
+  let t = el.parentNode.querySelector(`text[data-room-label="${roomId}"]`);
+  if (!t) {
+    t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("data-room-label", roomId);
+    el.parentNode.appendChild(t);
+  }
+  const charCount = Math.max(1, labelText.length);
+  const widthFit = (b.width * 0.72) / (charCount * 0.58);
+  const heightFit = b.height * 0.55;
+  const fontSize = Math.max(14, Math.min(80, widthFit, heightFit));
+  t.setAttribute("x", b.x + b.width / 2);
+  t.setAttribute("y", b.y + b.height / 2);
+  t.setAttribute("dy", "0.35em");
+  t.setAttribute("class", "room-label");
+  t.style.fontSize = `${fontSize.toFixed(1)}px`;
+  t.textContent = labelText;
+}
+
+function fitSvgToStage(container) {
+  const svg = container.querySelector("svg");
+  if (!svg) return;
+  if (!svg.getAttribute("viewBox")) {
+    const w = parseFloat(svg.getAttribute("width")) || 960;
+    const h = parseFloat(svg.getAttribute("height")) || 600;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+  }
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+}
+
+function setupRooms(floor) {
+  const validIds = new Set(FloorData.getAllRoomIds());
+  document.querySelectorAll('#map-container [id^="room-"]').forEach(el => {
+    if (!validIds.has(el.id)) return;
+    const status = FloorData.getRoomStatus(floor.rooms[el.id]);
+    applyRoomStatusClass(el, status);
+    syncRoomLabelVisual(floor, el.id);
+    if (!el.dataset.roomBound) {
+      el.dataset.roomBound = "true";
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".room.selected").forEach(r => r.classList.remove("selected"));
+        el.classList.add("selected");
+        showRoomSummary(floor, el.id);
+      });
+    }
+  });
+}
+
+async function renderMap(floor) {
+  currentFloor = floor;
+  const template = FloorData.getTemplate(floor.templateId);
+  const container = document.getElementById("map-container");
+  container.innerHTML = `<p class="map-status-msg">Loading map...</p>`;
+  try {
+    const res = await fetch(template.map);
+    if (!res.ok) throw new Error(res.status + " " + template.map);
+    container.innerHTML = await res.text();
+  } catch (err) {
+    container.innerHTML = `<p class="map-status-msg">Unable to load map: ${esc(err.message)}. Check the SVG file path in wwwroot/maps and user-floor-data.js.</p>`;
+    return;
+  }
+  fitSvgToStage(container);
+  setupRooms(floor);
+  resetPanel();
+}
+
+function populateFloorSelect(selectedId) {
+  const select = document.getElementById("floor-select");
+  if (!select) return;
+  const allFloors = FloorData.getFloors();
+  select.innerHTML = allFloors
+    .map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`)
+    .join("");
+  if (selectedId != null) {
+    select.value = String(selectedId);
+  }
+}
+
+function switchToFloor(floor) {
+  if (!floor) return;
+  currentFloor = floor;
+  const titleEl = document.getElementById("floor-title");
+  if (titleEl) titleEl.textContent = floor.name;
+  updateRoomCountBadges();
+  populateFloorSelect(floor.id);
+  renderMap(floor);
+}
+
+function setupFloorControls() {
+  const floorSelect = document.getElementById("floor-select");
+  if (floorSelect) {
+    floorSelect.addEventListener("change", () => {
+      const chosen = FloorData.getFloor(Number(floorSelect.value));
+      if (chosen) switchToFloor(chosen);
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setupFloorControls();
+  const floor = FloorData.getFloors()[0];
+  switchToFloor(floor);
+});
