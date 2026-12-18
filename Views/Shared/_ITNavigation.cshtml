@@ -31,7 +31,7 @@
       <a asp-area="" asp-controller="ITFloor" asp-action="ITFloor" class="@NavClass("ITFloor")">Floor Map</a>
       <a asp-area="" asp-controller="ITAvailability" asp-action="ITAvailability" class="@NavClass("ITAvailability")">My Availability</a>
       <a asp-area="" asp-controller="ITNotif" asp-action="ITNotif" class="@NavClass("ITNotif")">Notifications</a>
-      <a asp-area="" asp-controller="Account" asp-action="Login" class="nav-item">Logout</a>
+      <a asp-area="Identity" asp-page="/Account/Login" class="nav-item">Logout</a>
     </nav>
   </div>
 

@@ -30,20 +30,21 @@ function renderTickets() {
     const pr = document.getElementById('prioVal').value;
     const filtered = TICKET_SAMPLES.filter(t => (!st || t.status === st) && (!pr || t.priority === pr));
     const tbody = document.getElementById('ticketBody');
+    const detailsUrl = tbody.dataset.detailsUrl;
 
     if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No assigned tickets found for the selected filter.</td></tr>`;
     } else {
         tbody.innerHTML = filtered.map(t => `
             <tr>
-                <td class="col-code">${t.code}</td>
+                <td class="col-code"><a href="${detailsUrl}?tracking=${encodeURIComponent(t.code)}" class="track-link">${t.code}</a></td>
                 <td>${t.title}</td>
                 <td>${t.location}</td>
                 <td>${t.category}</td>
                 <td><span class="tag">${t.priority}</span></td>
                 <td><span class="tag">${t.status}</span></td>
                 <td class="col-date">${t.created}</td>
-                <td class="col-center"><a href="#" class="view-btn">Details</a></td>
+                <td class="col-center"><a href="${detailsUrl}?tracking=${encodeURIComponent(t.code)}" class="view-btn">Details</a></td>
             </tr>`).join('');
     }
 

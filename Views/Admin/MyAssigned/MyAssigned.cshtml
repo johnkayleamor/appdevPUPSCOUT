@@ -58,7 +58,7 @@
                     </tr>
                 </thead>
                 <!-- Razor merge: replace TICKET_SAMPLES in script with @@foreach (var item in Model) -->
-                <tbody id="ticketBody"></tbody>
+                <tbody id="ticketBody" data-details-url="@Url.Action("Ticket", "Ticket")"></tbody>
             </table>
         </div>
     </div>

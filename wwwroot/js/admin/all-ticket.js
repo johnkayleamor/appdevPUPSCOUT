@@ -58,12 +58,13 @@ function renderTickets() {
     );
 
     const tbody = document.getElementById('ticketsBody');
+    const detailsUrl = tbody.dataset.detailsUrl;
     if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No tickets found. Connect database records or adjust filters.</td></tr>`;
     } else {
         tbody.innerHTML = filtered.map((t, idx) => `
             <tr>
-                <td><a href="#" class="track-link">${t.tracking}</a></td>
+                <td><a href="${detailsUrl}?tracking=${encodeURIComponent(t.tracking)}" class="track-link">${t.tracking}</a></td>
                 <td class="col-room">${t.room}</td>
                 <td>${t.category}</td>
                 <td><span class="tag">${t.priority}</span></td>
@@ -83,7 +84,7 @@ function renderTickets() {
                 </td>
             </tr>`).join('');
     }
-
+    
     document.getElementById('countBadge').innerHTML = `Showing <strong>${filtered.length}</strong> ${filtered.length === 1 ? 'ticket' : 'tickets'}`;
 }
 

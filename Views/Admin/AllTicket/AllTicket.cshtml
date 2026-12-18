@@ -1,6 +1,6 @@
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
-    ViewData["Title"] = "PUPSCOUT All Tickets";
+    ViewData["Title"] = "All Tickets";
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin/all-ticket.css" asp-append-version="true" />
@@ -94,7 +94,8 @@
                     </tr>
                 </thead>
                 <!-- Razor merge: replace TICKET_SAMPLES in script with @@foreach (var t in Model.Tickets) -->
-                <tbody id="ticketsBody"></tbody>
+                <tbody id="ticketsBody" data-details-url="@Url.Action("Ticket", "Ticket")"></tbody>
+
             </table>
         </div>
     </div>
