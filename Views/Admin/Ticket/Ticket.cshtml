@@ -1,5 +1,6 @@
 @{
 
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "PUPSCOUT Ticket Details";
 }
 @section Styles {
@@ -135,7 +136,7 @@
         </div>
 
         <div class="sheet-footer">
-            <a asp-controller="Tickets" asp-action="Index" class="btn-primary">Back to All Tickets</a>
+            <a asp-controller="AllTicket" asp-action="AllTicket" class="btn-primary">Back to All Tickets</a>
         </div>
     </div>
 </main>

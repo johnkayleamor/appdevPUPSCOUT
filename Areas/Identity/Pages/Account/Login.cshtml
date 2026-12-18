@@ -63,30 +63,6 @@
                     <span asp-validation-for="Input.Password" class="field-error"></span>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">Select Role</label>
-                    <input type="hidden" id="role-input" name="Input.Role" value="@Model.Input.Role" />
-
-                    <div class="custom-select-wrapper" id="role-dropdown">
-                        <div class="custom-select-trigger @(string.IsNullOrEmpty(Model.Input.Role) ? "" : "has-value")" onclick="toggleDropdown()">
-                            <span id="role-selected-text">@(string.IsNullOrEmpty(Model.Input.Role) ? "Select Role" : Model.Input.Role)</span>
-                            <svg class="chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                 stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="6 9 12 15 18 9"></polyline>
-                            </svg>
-                        </div>
-
-                        <div class="custom-options">
-                            <div class="custom-option" onclick="selectRole('Student', this)">Student</div>
-                            <div class="custom-option" onclick="selectRole('Teacher', this)">Teacher</div>
-                            <div class="custom-option" onclick="selectRole('IT Equipment Personnel', this)">IT Equipment Personnel</div>
-                            <div class="custom-option" onclick="selectRole('Maintenance Personnel', this)">Maintenance Personnel</div>
-                            <div class="custom-option" onclick="selectRole('Administrator', this)">Administrator</div>
-                        </div>
-                    </div>
-                    <span asp-validation-for="Input.Role" class="field-error"></span>
-                </div>
-
                 <button type="submit" class="btn-submit">Log In</button>
             </form>
         </div>

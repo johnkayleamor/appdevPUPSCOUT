@@ -36,9 +36,6 @@ namespace appdevPUPSCOUT.Areas.Identity.Pages.Account
             [Required(ErrorMessage = "Enter your password.")]
             [DataType(DataType.Password)]
             public string Password { get; set; } = string.Empty;
-
-            [Required(ErrorMessage = "Select your role.")]
-            public string Role { get; set; } = string.Empty;
         }
 
         public void OnGet(string? returnUrl = null)
@@ -73,8 +70,7 @@ namespace appdevPUPSCOUT.Areas.Identity.Pages.Account
                     return Page();
                 }
 
-                // The role picked on the form must match the role saved for the account.
-                if (check.Succeeded && await _userManager.IsInRoleAsync(user, Input.Role))
+                if (check.Succeeded)
                 {
                     await _signInManager.SignInAsync(user, isPersistent: false);
                     _logger.LogInformation("User logged in.");
@@ -83,7 +79,7 @@ namespace appdevPUPSCOUT.Areas.Identity.Pages.Account
             }
 
             // One message for every failure, so it doesn't reveal which part was wrong.
-            ModelState.AddModelError(string.Empty, "Incorrect webmail, password or role.");
+            ModelState.AddModelError(string.Empty, "Incorrect webmail or password.");
             return Page();
         }
     }
