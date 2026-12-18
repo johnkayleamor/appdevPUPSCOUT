@@ -1,12 +1,13 @@
+@model appdevPUPSCOUT.Models.MostReportedViewModel
+
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Most Reported Rooms & Equipment";
-    // Stays empty until your controller passes data.
-    // To populate later, render rows inside each [data-metric-tbody] and pass a JSON array
-    // of { "name": "...", "count": 0 } in data-items on each [data-chart-card].
 }
 
-<link rel="stylesheet" href="~/css/admin/most-reported.css" asp-append-version="true" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/most-reported.css" asp-append-version="true" />
+}
 
 <div class="mr" data-most-reported-page>
     <div class="mr-header">
@@ -17,18 +18,18 @@
     <form method="get" class="mr-filter-bar" data-filter-form>
         <div class="mr-field">
             <label for="startDate">Start date</label>
-            <input id="startDate" type="date" name="startDate" class="mr-date-input" data-start-date />
+            <input id="startDate" type="date" name="startDate" class="mr-date-input" data-start-date value="@Model.StartDate.ToString("yyyy-MM-dd")" />
         </div>
 
         <div class="mr-field">
             <label for="endDate">End date</label>
-            <input id="endDate" type="date" name="endDate" class="mr-date-input" data-end-date />
+            <input id="endDate" type="date" name="endDate" class="mr-date-input" data-end-date value="@Model.EndDate.ToString("yyyy-MM-dd")" />
         </div>
 
         <button type="submit" class="mr-apply-btn">Apply</button>
     </form>
 
-    <section class="mr-card" data-chart-card data-items="[]">
+    <section class="mr-card" data-chart-card data-items="@System.Text.Json.JsonSerializer.Serialize(Model.EquipmentCounts.Select(item => new { Name = item.IsOther ? $"{item.EquipmentName} (other)" : item.EquipmentName, item.Count }))">
         <h2>Equipment</h2>
         <p class="mr-card-sub">The equipment with the most reports in this period.</p>
 
@@ -55,7 +56,7 @@
         </div>
     </section>
 
-    <section class="mr-card" data-chart-card data-items="[]">
+    <section class="mr-card" data-chart-card data-items="@System.Text.Json.JsonSerializer.Serialize(Model.RoomCounts.Select(item => new { Name = item.RoomName, item.Count }))">
         <h2>Rooms</h2>
         <p class="mr-card-sub">The rooms with the most reports in this period.</p>
 

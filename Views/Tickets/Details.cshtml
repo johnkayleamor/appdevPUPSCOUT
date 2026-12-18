@@ -1,174 +1,349 @@
 @model appdevPUPSCOUT.Models.Ticket
 
 @{
-    ViewData["Title"] = "Ticket Details";
-}
-
-<h1>Ticket Details</h1>
-
-@{
-    var detailUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    var canSeeNames = User.IsInRole("Admin") || Model.AssigneeId == detailUserId;
-    var showAuthorEmails = User.IsInRole("Admin");
-}
-<dl class="row">
-    <dt class="col-sm-3">Tracking</dt>
-    <dd class="col-sm-9">@Model.TrackingNumber</dd>
-    <dt class="col-sm-3">Category</dt>
-    <dd class="col-sm-9">@Model.Category</dd>
-    <dt class="col-sm-3">Location</dt>
-    <dd class="col-sm-9">@Model.Room?.Floor?.Building?.Name - @Model.Room?.Floor?.Name - @Model.Room?.Name</dd>
-    <dt class="col-sm-3">Equipment</dt>
-    <dd class="col-sm-9">@EquipmentKey.DisplayName(Model)</dd>
-    <dt class="col-sm-3">Status</dt>
-    <dd class="col-sm-9">@Model.Status</dd>
-    @if (canSeeNames)
-    {
-        <dt class="col-sm-3">Suggested urgency</dt>
-        <dd class="col-sm-9">@Model.SuggestedPriority</dd>
-        @if (!string.IsNullOrWhiteSpace(Model.SuggestedPriorityReason))
-        {
-            <dt class="col-sm-3">Urgency reason</dt>
-            <dd class="col-sm-9">@Model.SuggestedPriorityReason</dd>
-        }
-    }
-    <dt class="col-sm-3">Reporter</dt>
-    <dd class="col-sm-9">@(canSeeNames ? (Model.Reporter?.Email ?? Model.ReporterId) : "Hidden")</dd>
-    <dt class="col-sm-3">Assignee</dt>
-    <dd class="col-sm-9">@(canSeeNames ? (Model.Assignee?.Email ?? "Unassigned") : "Hidden")</dd>
-    <dt class="col-sm-3">Description</dt>
-    <dd class="col-sm-9">@Model.Description</dd>
-    <dt class="col-sm-3">Created</dt>
-    <dd class="col-sm-9">@Model.CreatedAt.ToString("u")</dd>
-</dl>
-
-<h2>Status Timeline</h2>
-@if (Model.StatusHistory is null || !Model.StatusHistory.Any())
-{
-    <p>No status history.</p>
-}
-else
-{
-    <ul class="list-group mb-3">
-        @foreach (var h in Model.StatusHistory.OrderBy(x => x.ChangedAt))
-        {
-            <li class="list-group-item">
-                <strong>@h.Status</strong>
-                <small class="text-muted"> - @h.ChangedAt.ToString("u") @(canSeeNames && h.ChangedBy?.Email is not null ? $"by {h.ChangedBy.Email}" : "")</small>
-            </li>
-        }
-    </ul>
-}
-
-<h2>Comments</h2>
-@if (Model.Comments is null || !Model.Comments.Any())
-{
-    <p>No comments yet.</p>
-}
-else
-{
-    <ul class="list-group mb-3">
-        @foreach (var c in Model.Comments.OrderBy(x => x.CreatedAt))
-        {
-            <li class="list-group-item">
-                <div class="d-flex justify-content-between">
-                    <strong>@TicketDisplay.CommentAuthor(c, showAuthorEmails)</strong>
-                    <small class="text-muted">@(showAuthorEmails && !string.IsNullOrWhiteSpace(c.AuthorRole) ? $"{c.AuthorRole} - " : "")@c.CreatedAt.ToString("u")</small>
-                </div>
-                <div>@c.Content</div>
-                @if (User.IsInRole("Admin"))
-                {
-                    <form asp-action="RemoveComment" method="post" class="mt-2">
-                        <input type="hidden" name="id" value="@Model.Id" />
-                        <input type="hidden" name="commentId" value="@c.Id" />
-                        <button class="btn btn-sm btn-danger" type="submit">Remove</button>
-                    </form>
-                }
-            </li>
-        }
-    </ul>
-}
-
-@{
-    var isReadOnly = Model.Status == appdevPUPSCOUT.Models.TicketStatus.Closed || Model.Status == appdevPUPSCOUT.Models.TicketStatus.InvalidSpam;
-    var commentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    var canComment = !isReadOnly && (User.IsInRole("Admin") || Model.ReporterId == commentUserId || Model.AssigneeId == commentUserId);
-}
-@if (canComment)
-{
-    <form asp-action="AddComment" method="post" class="mb-3">
-        <input type="hidden" name="id" value="@Model.Id" />
-        <div class="mb-2">
-            <textarea name="content" class="form-control" rows="2" maxlength="2000" required placeholder="Add a comment"></textarea>
-        </div>
-        <button class="btn btn-primary" type="submit" style="min-height:44px;">Post Comment</button>
-    </form>
-}
-
-<h2>Notes</h2>
-@if (Model.Notes is null || !Model.Notes.Any())
-{
-    <p>No notes yet.</p>
-}
-else
-{
-    <ul class="list-group mb-3">
-        @foreach (var n in Model.Notes.OrderBy(x => x.CreatedAt))
-        {
-            <li class="list-group-item">
-                <small class="text-muted">@n.CreatedAt.ToString("u") - @TicketDisplay.NoteAuthor(n, Model, showAuthorEmails)</small>
-                <div>@n.Note</div>
-            </li>
-        }
-    </ul>
-}
-
-@{
-    var canUpdate = User.IsInRole("Admin") || Model.AssigneeId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    appdevPUPSCOUT.Models.TicketStatus? nextStatus = null;
-    if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.Assigned) nextStatus = appdevPUPSCOUT.Models.TicketStatus.InProgress;
-    else if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.InProgress) nextStatus = appdevPUPSCOUT.Models.TicketStatus.PendingVerification;
-}
-@if (canUpdate && nextStatus.HasValue)
-{
-    <h3>Update Status</h3>
-    <form asp-action="UpdateStatus" method="post" class="mb-3">
-        <input type="hidden" name="id" value="@Model.Id" />
-        <input type="hidden" name="newStatus" value="@nextStatus" />
-        <div class="mb-2">
-            <label class="form-label">Move to @nextStatus</label>
-            <textarea name="note" class="form-control" rows="2" placeholder="Add a note (optional)"></textarea>
-        </div>
-        <button class="btn btn-primary" type="submit" style="min-height:44px;">Update</button>
-    </form>
-}
-
-@{
     var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-    var canConfirmReject = User.IsInRole("Admin") || (Model.ReporterId == currentUserId && Model.ReporterId != Model.AssigneeId);
-}
-@if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.PendingVerification && canConfirmReject)
-{
-    <h3>Verify Fix</h3>
-    <form asp-action="ConfirmFix" method="post" class="mb-2">
-        <input type="hidden" name="id" value="@Model.Id" />
-        @if (User.IsInRole("Admin"))
-        {
-            <div class="mb-2">
-                <label class="form-label">Reason (required for admin)</label>
-                <textarea name="reason" class="form-control" rows="2" required></textarea>
-            </div>
-        }
-        <button class="btn btn-success" type="submit" style="min-height:44px;">Confirm Fixed</button>
-    </form>
-    <form asp-action="RejectFix" method="post" class="mb-3">
-        <input type="hidden" name="id" value="@Model.Id" />
-        <div class="mb-2">
-            <label class="form-label">Reject reason</label>
-            <textarea name="reason" class="form-control" rows="2" required></textarea>
-        </div>
-        <button class="btn btn-danger" type="submit" style="min-height:44px;">Reject Fix</button>
-    </form>
+    var isAdmin = User.IsInRole("Admin");
+    var canSeeNames = isAdmin || Model.ReporterId == currentUserId || Model.AssigneeId == currentUserId;
+    var showAuthorEmails = isAdmin;
+
+    var notificationController = "Notifications";
+    var notificationAction = "Index";
+    var backController = "Tickets";
+    var backAction = "MyReports";
+    var backText = "Back to My Reports";
+
+    if (isAdmin)
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+        notificationController = "Notif";
+        notificationAction = "Notif";
+        backController = "Admin";
+        backAction = "Tickets";
+        backText = "Back to All Tickets";
+    }
+    else if (User.IsInRole("Student"))
+    {
+        Layout = "~/Views/Shared/_StudentTeacherLayout.cshtml";
+        notificationController = "StudentNotif";
+        notificationAction = "StudentNotif";
+        backController = "StudentMyReport";
+        backAction = "StudentMyReport";
+    }
+    else if (User.IsInRole("Teacher"))
+    {
+        Layout = "~/Views/Shared/_StudentTeacherLayout.cshtml";
+        notificationController = "TeacherNotif";
+        notificationAction = "TeacherNotif";
+        backController = "TeacherMyReport";
+        backAction = "TeacherMyReport";
+    }
+    else if (User.IsInRole("ITPersonnel"))
+    {
+        Layout = "~/Views/Shared/_ITLayout.cshtml";
+        notificationController = "ITNotif";
+        notificationAction = "ITNotif";
+        backController = "ITMyAssigned";
+        backAction = "ITMyAssigned";
+        backText = "Back to My Assigned";
+    }
+    else if (User.IsInRole("MaintenancePersonnel"))
+    {
+        Layout = "~/Views/Shared/_MaintenanceLayout.cshtml";
+        notificationController = "MaintenanceNotif";
+        notificationAction = "MaintenanceNotif";
+        backController = "MaintenanceMyAssigned";
+        backAction = "MaintenanceMyAssigned";
+        backText = "Back to My Assigned";
+    }
+    else
+    {
+        Layout = "~/Views/Shared/_Layout.cshtml";
+    }
+
+    ViewData["Title"] = "Ticket Details";
+    var location = string.Join(" - ", new[]
+    {
+        Model.Room?.Floor?.Building?.Name,
+        Model.Room?.Floor?.Name,
+        Model.Room?.Name
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    var isReadOnly = Model.Status == appdevPUPSCOUT.Models.TicketStatus.Closed
+        || Model.Status == appdevPUPSCOUT.Models.TicketStatus.InvalidSpam;
+    var canComment = !isReadOnly
+        && (isAdmin || Model.ReporterId == currentUserId || Model.AssigneeId == currentUserId);
+    var canUpdate = isAdmin || Model.AssigneeId == currentUserId;
+    appdevPUPSCOUT.Models.TicketStatus? nextStatus = null;
+    if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.Assigned)
+    {
+        nextStatus = appdevPUPSCOUT.Models.TicketStatus.InProgress;
+    }
+    else if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.InProgress)
+    {
+        nextStatus = appdevPUPSCOUT.Models.TicketStatus.PendingVerification;
+    }
+
+    var canConfirmReject = isAdmin
+        || (Model.ReporterId == currentUserId && Model.ReporterId != Model.AssigneeId);
 }
 
-<p class="mt-3"><a class="btn btn-secondary" asp-action="MyReports">Back to My Reports</a></p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/ticket.css" asp-append-version="true" />
+}
+
+<div class="ticket-details-page">
+    <div class="page-head">
+        <div>
+            <h1>Ticket Details</h1>
+            <p>Official campus utility and hardware report record.</p>
+        </div>
+        <a asp-controller="@notificationController" asp-action="@notificationAction" class="back-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Back to Notifications</span>
+        </a>
+    </div>
+
+    @if (TempData["Message"] is string message)
+    {
+        <div class="ticket-details-notice is-success" role="status">@message</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="ticket-details-notice is-error" role="alert">@error</div>
+    }
+
+    <div class="ticket-card">
+        <div class="ticket-banner">
+            <span class="ticket-banner-title">PUPSCOUT Service Ticket</span>
+        </div>
+
+        <div class="sketch-layout">
+            <div class="left-panel section-block">
+                <div class="section-title">Report</div>
+                <div class="table-wrap">
+                    <table class="info-table">
+                        <tbody>
+                            <tr>
+                                <th>Tracking</th>
+                                <td class="mono">@Model.TrackingNumber</td>
+                            </tr>
+                            <tr>
+                                <th>Status</th>
+                                <td>@Model.Status</td>
+                            </tr>
+                            <tr>
+                                <th>Category</th>
+                                <td>@Model.Category</td>
+                            </tr>
+                            <tr>
+                                <th>Equipment</th>
+                                <td>@EquipmentKey.DisplayName(Model)</td>
+                            </tr>
+                            <tr>
+                                <th>Location</th>
+                                <td>@(string.IsNullOrWhiteSpace(location) ? "Not specified" : location)</td>
+                            </tr>
+                            @if (canSeeNames)
+                            {
+                                <tr>
+                                    <th>Suggested urgency</th>
+                                    <td>@Model.SuggestedPriority</td>
+                                </tr>
+                                @if (!string.IsNullOrWhiteSpace(Model.SuggestedPriorityReason))
+                                {
+                                    <tr>
+                                        <th>Urgency reason</th>
+                                        <td>@Model.SuggestedPriorityReason</td>
+                                    </tr>
+                                }
+                            }
+                            <tr>
+                                <th>Reporter</th>
+                                <td>@(canSeeNames ? (Model.Reporter?.Email ?? Model.ReporterId) : "Hidden")</td>
+                            </tr>
+                            <tr>
+                                <th>Assignee</th>
+                                <td>@(canSeeNames ? (Model.Assignee?.Email ?? "Unassigned") : "Hidden")</td>
+                            </tr>
+                            <tr>
+                                <th>Created</th>
+                                <td class="mono">@Model.CreatedAt.ToString("u")</td>
+                            </tr>
+                            <tr>
+                                <th>Description</th>
+                                <td class="desc-cell">@Model.Description</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="section-block">
+                    <div class="section-title">Timeline</div>
+                    <div class="table-wrap">
+                        <table class="log-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Status</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.StatusHistory is null || !Model.StatusHistory.Any())
+                                {
+                                    <tr>
+                                        <td colspan="3" class="empty-cell">No timeline entries yet.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var entry in Model.StatusHistory.OrderBy(history => history.ChangedAt))
+                                    {
+                                        <tr>
+                                            <td class="mono">@entry.ChangedAt.ToString("u")</td>
+                                            <td>@entry.Status</td>
+                                            <td>@(canSeeNames ? entry.ChangedBy?.Email : null)</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="right-bottom-row">
+                    <div class="section-block">
+                        <div class="section-title">Notes</div>
+                        <div class="table-wrap">
+                            <table class="log-table">
+                                <thead>
+                                    <tr><th>Note</th></tr>
+                                </thead>
+                                <tbody>
+                                    @if (Model.Notes is null || !Model.Notes.Any())
+                                    {
+                                        <tr><td class="empty-cell">No notes yet.</td></tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var note in Model.Notes.OrderBy(item => item.CreatedAt))
+                                        {
+                                            <tr>
+                                                <td>
+                                                    @note.Note
+                                                    <br />
+                                                    <small>@note.CreatedAt.ToString("u") &middot; @TicketDisplay.NoteAuthor(note, Model, showAuthorEmails)</small>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Comments</div>
+                        <div class="table-wrap">
+                            <table class="log-table">
+                                <thead>
+                                    <tr><th>Comment</th></tr>
+                                </thead>
+                                <tbody>
+                                    @if (Model.Comments is null || !Model.Comments.Any())
+                                    {
+                                        <tr><td class="empty-cell">No comments yet.</td></tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var comment in Model.Comments.OrderBy(item => item.CreatedAt))
+                                        {
+                                            <tr>
+                                                <td>
+                                                    @comment.Content
+                                                    <br />
+                                                    <small>@TicketDisplay.CommentAuthor(comment, showAuthorEmails) &middot; @comment.CreatedAt.ToString("u")</small>
+                                                    @if (isAdmin)
+                                                    {
+                                                        <form asp-action="RemoveComment" method="post" class="comment-remove-form">
+                                                            <input type="hidden" name="id" value="@Model.Id" />
+                                                            <input type="hidden" name="commentId" value="@comment.Id" />
+                                                            <button class="ticket-action-button is-danger" type="submit">Remove comment</button>
+                                                        </form>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (canComment)
+                        {
+                            <form asp-action="AddComment" method="post" class="ticket-comment-form">
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <label for="comment-content">Add a comment</label>
+                                <textarea id="comment-content" name="content" rows="3" maxlength="2000" required placeholder="Write a comment"></textarea>
+                                <button class="ticket-action-button is-primary" type="submit">Post comment</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sheet-footer">
+            <a asp-controller="@backController" asp-action="@backAction" class="btn-primary">@backText</a>
+        </div>
+    </div>
+
+    @if ((canUpdate && nextStatus.HasValue) || (Model.Status == appdevPUPSCOUT.Models.TicketStatus.PendingVerification && canConfirmReject))
+    {
+        <section class="ticket-workflow-grid" aria-label="Ticket actions">
+            @if (canUpdate && nextStatus.HasValue)
+            {
+                <article class="ticket-workflow-card">
+                    <h2>Update Status</h2>
+                    <form asp-action="UpdateStatus" method="post" class="ticket-workflow-form">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="newStatus" value="@nextStatus" />
+                        <label for="status-note">Move to @nextStatus</label>
+                        <textarea id="status-note" name="note" rows="3" placeholder="Add a note (optional)"></textarea>
+                        <button class="ticket-action-button is-primary" type="submit">Update status</button>
+                    </form>
+                </article>
+            }
+
+            @if (Model.Status == appdevPUPSCOUT.Models.TicketStatus.PendingVerification && canConfirmReject)
+            {
+                <article class="ticket-workflow-card">
+                    <h2>Verify Fix</h2>
+                    <form asp-action="ConfirmFix" method="post" class="ticket-workflow-form">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        @if (isAdmin)
+                        {
+                            <label for="confirm-reason">Reason (required for admin)</label>
+                            <textarea id="confirm-reason" name="reason" rows="3" required></textarea>
+                        }
+                        <button class="ticket-action-button is-success" type="submit">Confirm fixed</button>
+                    </form>
+                </article>
+
+                <article class="ticket-workflow-card">
+                    <h2>Reject Fix</h2>
+                    <form asp-action="RejectFix" method="post" class="ticket-workflow-form">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <label for="reject-reason">Reason</label>
+                        <textarea id="reject-reason" name="reason" rows="3" required></textarea>
+                        <button class="ticket-action-button is-danger" type="submit">Reject fix</button>
+                    </form>
+                </article>
+            }
+        </section>
+    }
+</div>

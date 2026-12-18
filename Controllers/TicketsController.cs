@@ -31,16 +31,7 @@ public class TicketsController(
 
     public IActionResult Create(int? buildingId, int? floorId, int? roomId, string? source)
     {
-        var model = new TicketCreateViewModel
-        {
-            BuildingId = buildingId ?? 0,
-            FloorId = floorId ?? 0,
-            RoomId = roomId ?? 0,
-            Source = NormalizeSource(source),
-            FormToken = Guid.NewGuid().ToString("N")
-        };
-        LoadCreateViewData();
-        return View(model);
+        return RedirectToDesignReportPage(buildingId, floorId, roomId, source);
     }
 
     private void LoadCreateViewData()
@@ -351,6 +342,8 @@ public class TicketsController(
             .AsNoTracking()
             .Include(t => t.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building)
             .Include(t => t.Equipment)
+            .Include(t => t.Reporter)
+            .Include(t => t.Assignee)
             .Include(t => t.Notes).ThenInclude(n => n.Author)
             .Include(t => t.Comments).ThenInclude(c => c.Author)
             .Include(t => t.StatusHistory).ThenInclude(h => h.ChangedBy)
@@ -817,6 +810,39 @@ public class TicketsController(
         }
 
         return RedirectToAction("StudentReport", "StudentReport");
+    }
+
+    private IActionResult RedirectToDesignReportPage(int? buildingId, int? floorId, int? roomId, string? source)
+    {
+        var routeValues = new
+        {
+            buildingId,
+            floorId,
+            roomId,
+            source = NormalizeSource(source)
+        };
+
+        if (User.IsInRole("Admin"))
+        {
+            return RedirectToAction("Index", "Report", routeValues);
+        }
+
+        if (User.IsInRole("ITPersonnel"))
+        {
+            return RedirectToAction("ITReport", "ITReport", routeValues);
+        }
+
+        if (User.IsInRole("MaintenancePersonnel"))
+        {
+            return RedirectToAction("MaintenanceReport", "MaintenanceReport", routeValues);
+        }
+
+        if (User.IsInRole("Teacher"))
+        {
+            return RedirectToAction("TeacherReport", "TeacherReport", routeValues);
+        }
+
+        return RedirectToAction("StudentReport", "StudentReport", routeValues);
     }
 
     private void ValidateUrgency(TicketCreateViewModel model)

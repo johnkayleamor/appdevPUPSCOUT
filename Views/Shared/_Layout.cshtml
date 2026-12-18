@@ -1,7 +1,70 @@
-﻿@inject appdevPUPSCOUT.Data.ApplicationDbContext DbContext
-@using System.Security.Claims
-@{
+﻿@{
     var cspNonce = Context.Items["CspNonce"] as string;
+    var hidePublicChrome = ViewData["HidePublicChrome"] is true;
+    var reportController = "Tickets";
+    var reportAction = "Create";
+    var floorController = "Tickets";
+    var floorAction = "Map";
+    var reportsController = "Tickets";
+    var reportsAction = "MyReports";
+    var notificationsController = "Notifications";
+    var notificationsAction = "Index";
+
+    if (User.IsInRole("Admin"))
+    {
+        reportController = "Report";
+        reportAction = "Index";
+        floorController = "Floor";
+        floorAction = "Index";
+        reportsController = "MyReport";
+        reportsAction = "MyReport";
+        notificationsController = "Notif";
+        notificationsAction = "Notif";
+    }
+    else if (User.IsInRole("Student"))
+    {
+        reportController = "StudentReport";
+        reportAction = "StudentReport";
+        floorController = "StudentFloor";
+        floorAction = "StudentFloor";
+        reportsController = "StudentMyReport";
+        reportsAction = "StudentMyReport";
+        notificationsController = "StudentNotif";
+        notificationsAction = "StudentNotif";
+    }
+    else if (User.IsInRole("Teacher"))
+    {
+        reportController = "TeacherReport";
+        reportAction = "TeacherReport";
+        floorController = "TeacherFloor";
+        floorAction = "TeacherFloor";
+        reportsController = "TeacherMyReport";
+        reportsAction = "TeacherMyReport";
+        notificationsController = "TeacherNotif";
+        notificationsAction = "TeacherNotif";
+    }
+    else if (User.IsInRole("ITPersonnel"))
+    {
+        reportController = "ITReport";
+        reportAction = "ITReport";
+        floorController = "ITFloor";
+        floorAction = "ITFloor";
+        reportsController = "ITMyReport";
+        reportsAction = "ITMyReport";
+        notificationsController = "ITNotif";
+        notificationsAction = "ITNotif";
+    }
+    else if (User.IsInRole("MaintenancePersonnel"))
+    {
+        reportController = "MaintenanceReport";
+        reportAction = "MaintenanceReport";
+        floorController = "MaintenanceFloor";
+        floorAction = "MaintenanceFloor";
+        reportsController = "MaintenanceMyReport";
+        reportsAction = "MaintenanceMyReport";
+        notificationsController = "MaintenanceNotif";
+        notificationsAction = "MaintenanceNotif";
+    }
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -17,7 +80,9 @@
     <link rel="stylesheet" href="~/appdevPUPSCOUT.styles.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body>
+<body class="@(hidePublicChrome ? "landing-page" : "")">
+    @if (!hidePublicChrome)
+    {
     <header>
         <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container-fluid">
@@ -37,44 +102,42 @@
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Tickets" asp-action="Create">Submit Report</a>
+                                <a class="nav-link text-dark" asp-area="" asp-controller="@reportController" asp-action="@reportAction">Submit Report</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Tickets" asp-action="Map">Floor Map</a>
+                                <a class="nav-link text-dark" asp-area="" asp-controller="@floorController" asp-action="@floorAction">Floor Map</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Tickets" asp-action="MyReports">My Reports</a>
+                                <a class="nav-link text-dark" asp-area="" asp-controller="@reportsController" asp-action="@reportsAction">My Reports</a>
                             </li>
                             <li class="nav-item">
-                                @{
-                                    var unreadCount = 0;
-                                    if (User.Identity?.IsAuthenticated == true)
-                                    {
-                                        var uid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                                        if (uid is not null)
-                                        {
-                                            unreadCount = DbContext.Notifications.Count(n => n.UserId == uid && !n.IsRead);
-                                        }
-                                    }
-                                }
-                                <a class="nav-link text-dark" asp-area="" asp-controller="Notifications" asp-action="Index">
+                                <a class="nav-link text-dark notification-nav-link" asp-area="" asp-controller="@notificationsController" asp-action="@notificationsAction">
                                     Notifications
-                                    @if (unreadCount > 0)
-                                    {
-                                        <span class="badge bg-danger">@unreadCount</span>
-                                    }
+                                    <partial name="_UnreadNotificationDot" />
                                 </a>
                             </li>
-                            @if (User.IsInRole("ITPersonnel") || User.IsInRole("MaintenancePersonnel"))
+                            @if (User.IsInRole("ITPersonnel"))
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-controller="Tickets" asp-action="Assigned">My Assigned</a>
+                                    <a class="nav-link text-dark" asp-area="" asp-controller="ITMyAssigned" asp-action="ITMyAssigned">My Assigned</a>
                                 </li>
                             }
-                            @if (User.IsInRole("ITPersonnel") || User.IsInRole("MaintenancePersonnel"))
+                            @if (User.IsInRole("MaintenancePersonnel"))
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-controller="Availability" asp-action="Index">My Availability</a>
+                                    <a class="nav-link text-dark" asp-area="" asp-controller="MaintenanceMyAssigned" asp-action="MaintenanceMyAssigned">My Assigned</a>
+                                </li>
+                            }
+                            @if (User.IsInRole("ITPersonnel"))
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link text-dark" asp-area="" asp-controller="ITAvailability" asp-action="ITAvailability">My Availability</a>
+                                </li>
+                            }
+                            @if (User.IsInRole("MaintenancePersonnel"))
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link text-dark" asp-area="" asp-controller="MaintenanceAvailability" asp-action="MaintenanceAvailability">My Availability</a>
                                 </li>
                             }
                         }
@@ -143,6 +206,7 @@
             </div>
         </nav>
     </header>
+    }
     <div class="container">
         @if (TempData["Message"] is string msg)
         {
@@ -157,11 +221,14 @@
         </main>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - PUPSCOUT - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
+    @if (!hidePublicChrome)
+    {
+        <footer class="border-top footer text-muted">
+            <div class="container">
+                &copy; 2026 - PUPSCOUT - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            </div>
+        </footer>
+    }
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     @await RenderSectionAsync("Scripts", required: false)

@@ -6,6 +6,32 @@ namespace appdevPUPSCOUT.Tests;
 
 public class MapTests
 {
+    [Theory]
+    [InlineData("Admin", "Index", "Report")]
+    [InlineData("ITPersonnel", "ITReport", "ITReport")]
+    [InlineData("MaintenancePersonnel", "MaintenanceReport", "MaintenanceReport")]
+    [InlineData("Teacher", "TeacherReport", "TeacherReport")]
+    [InlineData("Student", "StudentReport", "StudentReport")]
+    public async Task CreateRedirectsToRoleReportFormAndPreservesMapLocation(
+        string role,
+        string expectedAction,
+        string expectedController)
+    {
+        await using var db = new TestDb();
+        var user = await db.CreateUserAsync($"report-{role}@example.com", role);
+        var controller = db.CreateTicketsController(user, role);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(
+            controller.Create(4, 5, 6, "Map"));
+
+        Assert.Equal(expectedAction, redirect.ActionName);
+        Assert.Equal(expectedController, redirect.ControllerName);
+        Assert.Equal(4, redirect.RouteValues!["buildingId"]);
+        Assert.Equal(5, redirect.RouteValues["floorId"]);
+        Assert.Equal(6, redirect.RouteValues["roomId"]);
+        Assert.Equal("Map", redirect.RouteValues["source"]);
+    }
+
     [Fact]
     public async Task MapGroupsOpenTicketsAndProvidesSafeViewLink()
     {

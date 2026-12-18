@@ -133,6 +133,51 @@ margin-bottom: 20px;
 margin-bottom: 16px;
 }
 
+.forgot-password-row {
+display: flex;
+justify-content: flex-end;
+margin-top: -8px;
+margin-bottom: 16px;
+}
+
+.auth-description {
+font-size: 0.85rem;
+line-height: 1.5;
+color: #666666;
+margin: -10px 0 20px;
+}
+
+.auth-text-link {
+color: #7A0000;
+font-size: 0.8rem;
+font-weight: 600;
+text-decoration: none;
+}
+
+.auth-text-link:hover {
+text-decoration: underline;
+}
+
+.auth-footer-link {
+margin-top: 20px;
+text-align: center;
+}
+
+.auth-message {
+margin-bottom: 16px;
+padding: 10px 12px;
+border-radius: 8px;
+background: #FEF3F2;
+color: #B42318;
+font-size: 0.8rem;
+}
+
+.auth-button-link {
+display: block;
+text-align: center;
+text-decoration: none;
+}
+
 .form-label {
 display: block;
 font-size: 0.8rem;

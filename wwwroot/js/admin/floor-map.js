@@ -14,6 +14,51 @@ const ISSUE_PILL = {
 let currentFloor = null;
 let selectedRoomId = null;
 let isEditingRoomName = false;
+const floorMapConfig = document.getElementById("floorMapData");
+
+function showFormError(errorElement, message) {
+    if (!errorElement) return;
+    errorElement.textContent = message;
+    errorElement.hidden = false;
+}
+
+async function postForm(url, values) {
+    const token = floorMapConfig?.querySelector('input[name="__RequestVerificationToken"]')?.value;
+    if (!url || !token) {
+        throw new Error("The floor map form is missing a required security token. Refresh and try again.");
+    }
+
+    const body = new URLSearchParams();
+    Object.entries(values).forEach(([key, value]) => body.set(key, String(value)));
+
+    const response = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "RequestVerificationToken": token
+        },
+        credentials: "same-origin",
+        body
+    });
+
+    let result;
+    try {
+        result = await response.json();
+    } catch {
+        throw new Error("The server returned an invalid response. Refresh and try again.");
+    }
+
+    if (!response.ok || result.ok !== true) {
+        throw new Error(result.error || "The change could not be saved.");
+    }
+
+    return result;
+}
+
+function reloadFloor(floorId) {
+    window.location.assign(`${window.location.pathname}?floorId=${encodeURIComponent(floorId)}`);
+}
 
 function esc(value) {
     return String(value).replace(/[&<>"']/g, c => ({
@@ -74,6 +119,13 @@ function resetPanel() {
 }
 
 function renderIssue(i) {
+    let ticketLink = "";
+    if (Number.isInteger(Number(i.id)) && floorMapConfig.dataset.ticketUrl) {
+        const url = new URL(floorMapConfig.dataset.ticketUrl, window.location.origin);
+        url.searchParams.set("id", i.id);
+        ticketLink = `<a href="${esc(url.href)}">View ticket</a>`;
+    }
+
     return `
         <li class="issue">
             <details>
@@ -83,43 +135,18 @@ function renderIssue(i) {
                 </summary>
                 <p class="issue-desc">${esc(i.description)}</p>
                 <p class="issue-meta">${esc(i.category)} · Reported ${esc(i.reportedAt)}</p>
+                ${ticketLink}
             </details>
         </li>`;
 }
 
-function renderTicketActionsHtml() {
+function renderTicketActionsHtml(isConfigured) {
   return `
     <div class="room-ticket-actions">
-      <button type="button" id="btn-view-ticket" class="btn-ticket-gray">View ticket</button>
-      <button type="button" id="btn-report-problem" class="btn-ticket-blue">Report a problem</button>
+      <button type="button" id="btn-view-ticket" class="btn-ticket-gray"${isConfigured ? "" : " disabled"}>View tickets</button>
+      <button type="button" id="btn-report-problem" class="btn-ticket-blue"${isConfigured ? "" : " disabled"}>Report a problem</button>
     </div>
   `;
-}
-
-function handleReportProblemSubmit(e) {
-  e.preventDefault();
-  const reportDialog = document.getElementById("report-problem-dialog");
-  const reportErr = document.getElementById("report-problem-error");
-  if (!currentFloor || !selectedRoomId) return;
-
-  const res = FloorData.addIssue(currentFloor.id, selectedRoomId, {
-    item: document.getElementById("report-item")?.value,
-    category: document.getElementById("report-category")?.value,
-    title: document.getElementById("report-title")?.value,
-    description: document.getElementById("report-desc")?.value
-  });
-
-  if (!res.ok) {
-    if (reportErr) {
-      reportErr.textContent = res.error;
-      reportErr.hidden = false;
-    }
-    return;
-  }
-
-  closeDialog(reportDialog);
-  refreshSingleRoomVisual(currentFloor, selectedRoomId);
-  showRoomSummary(currentFloor, selectedRoomId);
 }
 
 
@@ -148,7 +175,7 @@ function showRoomSummary(floor, svgRoomId) {
     if (!room) {
         panel.innerHTML = `
             <div class="details-kicker">ROOM DETAILS</div>
-            ${editFormHtml}
+            <div class="room-header-row"><h3 class="room-heading">${esc(roomName)}</h3></div>
             <div class="status-badge-pill status-none">
                 <i class="dot gray"></i>
                 <span>${esc(STATUS_TEXT.none)}</span>
@@ -156,16 +183,15 @@ function showRoomSummary(floor, svgRoomId) {
             <hr class="details-divider" />
             <div class="setup-prompt">
                 <div class="setup-title">Set up this room</div>
-                <p class="setup-copy">Not configured yet. Click Edit Name or use "+ Add Room" above to set it up.</p>
-            </div> ${renderTicketActionsHtml()} `;
+                <p class="setup-copy">Not configured yet. Use "+ Add Room" above to set it up.</p>
+            </div> ${renderTicketActionsHtml(false)} `;
 
-        bindRoomSummaryEvents(floor, svgRoomId);
         return;
     }
 
     const status = FloorData.getRoomStatus(room);
     const pending = FloorData.getPendingIssues(room);
-    const resolvedCount = room.issues.length - pending.length;
+    const resolvedCount = Number(room.resolvedCount) || Math.max(0, room.issues.length - pending.length);
 
     const groups = {};
     pending.forEach(i => (groups[FloorData.getTeam(i.category)] ??= []).push(i));
@@ -186,7 +212,7 @@ function showRoomSummary(floor, svgRoomId) {
         <hr class="details-divider" />
         <p class="pending-count"><b>Pending reports:</b> ${pending.length}</p>
         ${teamsHtml}
-        ${resolvedCount ? `<p class="resolved-note">Resolved: ${resolvedCount}</p>` : ""} ${renderTicketActionsHtml()}`;
+        ${resolvedCount ? `<p class="resolved-note">Resolved: ${resolvedCount}</p>` : ""} ${renderTicketActionsHtml(true)}`;
 
     bindRoomSummaryEvents(floor, svgRoomId);
 }
@@ -218,18 +244,24 @@ function bindRoomSummaryEvents(floor, svgRoomId) {
     const editFeedback = document.getElementById("edit-room-feedback");
 
     if (saveBtn && editInput) {
-        const handleSave = () => {
-            const res = FloorData.updateRoomName(floor.id, svgRoomId, editInput.value);
-            if (!res.ok) {
-                if (editFeedback) {
-                    editFeedback.textContent = res.error;
-                    editFeedback.hidden = false;
-                }
+        const handleSave = async () => {
+            const room = floor.rooms[svgRoomId];
+            if (!room?.id) {
+                showFormError(editFeedback, "Add this room to the floor before renaming it.");
                 return;
             }
-            isEditingRoomName = false;
-            refreshSingleRoomVisual(floor, svgRoomId);
-            showRoomSummary(floor, svgRoomId);
+
+            saveBtn.disabled = true;
+            try {
+                await postForm(floorMapConfig.dataset.renameRoomUrl, {
+                    id: room.id,
+                    name: editInput.value
+                });
+                reloadFloor(floor.id);
+            } catch (error) {
+                showFormError(editFeedback, error.message);
+                saveBtn.disabled = false;
+            }
         };
 
         saveBtn.addEventListener("click", handleSave);
@@ -268,18 +300,15 @@ function bindRoomSummaryEvents(floor, svgRoomId) {
   if (reportProblemBtn) {
     reportProblemBtn.addEventListener("click", () => {
       const room = floor.rooms[svgRoomId];
-      const dialog = document.getElementById("report-problem-dialog");
-      const titleEl = document.getElementById("report-problem-title");
-      const form = document.getElementById("report-problem-form");
-      const errEl = document.getElementById("report-problem-error");
+      if (!room?.id || !floorMapConfig.dataset.reportUrl) return;
 
-      if (form) form.reset();
-      if (errEl) {
-        errEl.textContent = "";
-        errEl.hidden = true;
-      }
-      if (titleEl) titleEl.textContent = `Report a Problem — ${room?.name || svgRoomId}`;
-      openDialog(dialog);
+      const params = new URLSearchParams({
+        buildingId: String(FloorData.getBuildingId()),
+        floorId: String(floor.id),
+        roomId: String(room.id),
+        source: "Map"
+      });
+      window.location.assign(`${floorMapConfig.dataset.reportUrl}?${params}`);
     });
   }
 
@@ -323,14 +352,6 @@ function syncRoomLabelVisual(floor, roomId) {
     t.setAttribute("class", "room-label");
     t.style.fontSize = `${fontSize.toFixed(1)}px`;
     t.textContent = labelText;
-}
-
-function refreshSingleRoomVisual(floor, roomId) {
-    const el = document.querySelector(`#map-container #${CSS.escape(roomId)}`);
-    if (!el) return;
-    const status = FloorData.getRoomStatus(floor.rooms[roomId]);
-    applyRoomStatusClass(el, status);
-    syncRoomLabelVisual(floor, roomId);
 }
 
 function fitSvgToStage(container) {
@@ -380,7 +401,7 @@ async function renderMap(floor) {
         container.innerHTML = await res.text();
     } catch (err) {
         container.innerHTML =
-            `<p class="map-status-msg">Hindi ma-load ang mapa: ${esc(err.message)}. Tingnan ang pangalan ng file sa wwwroot/maps at sa floor-data.js.</p>`;
+            `<p class="map-status-msg">Unable to load the map: ${esc(err.message)}. Check the SVG file in wwwroot/maps.</p>`;
         syncAddRoomButtonState();
         return;
     }
@@ -488,21 +509,25 @@ function setupFloorAndRoomControls() {
     }
 
     if (floorForm && floorDialog) {
-        floorForm.addEventListener("submit", e => {
+        floorForm.addEventListener("submit", async e => {
             e.preventDefault();
-            const templateSelect = document.getElementById("new-floor-template");
-            const result = FloorData.addFloor(floorNameInput?.value, templateSelect?.value);
-
-            if (!result.ok) {
-                if (floorErrorEl) {
-                    floorErrorEl.textContent = result.error;
-                    floorErrorEl.hidden = false;
-                }
+            const submitButton = document.getElementById("add-floor-submit");
+            if (!floorNameInput || !FloorData.getBuildingId()) {
+                showFormError(floorErrorEl, "A building is required before adding a floor.");
                 return;
             }
 
-            closeDialog(floorDialog);
-            switchToFloor(result.floor, `Created "${result.floor.name}". Use "+ Add Room" to configure rooms.`);
+            if (submitButton) submitButton.disabled = true;
+            try {
+                const result = await postForm(floorMapConfig.dataset.addFloorUrl, {
+                    name: floorNameInput.value,
+                    buildingId: FloorData.getBuildingId()
+                });
+                reloadFloor(result.floorId);
+            } catch (error) {
+                showFormError(floorErrorEl, error.message);
+                if (submitButton) submitButton.disabled = false;
+            }
         });
     }
 
@@ -524,32 +549,25 @@ function setupFloorAndRoomControls() {
     }
 
     if (roomForm && roomDialog) {
-        roomForm.addEventListener("submit", e => {
+        roomForm.addEventListener("submit", async e => {
             e.preventDefault();
             if (!currentFloor || !roomSlotSelect) return;
 
             const roomId = roomSlotSelect.value;
             const defaultName = roomId.replace("room-", "Room ");
-            const result = FloorData.addRoom(currentFloor.id, roomId, defaultName);
-
-            if (!result.ok) {
-                if (roomErrorEl) {
-                    roomErrorEl.textContent = result.error;
-                    roomErrorEl.hidden = false;
-                }
-                return;
+            const submitButton = document.getElementById("add-room-submit");
+            if (submitButton) submitButton.disabled = true;
+            try {
+                await postForm(floorMapConfig.dataset.addRoomUrl, {
+                    floorId: currentFloor.id,
+                    slot: roomId,
+                    name: defaultName
+                });
+                reloadFloor(currentFloor.id);
+            } catch (error) {
+                showFormError(roomErrorEl, error.message);
+                if (submitButton) submitButton.disabled = false;
             }
-
-            closeDialog(roomDialog);
-            refreshSingleRoomVisual(currentFloor, roomId);
-            syncAddRoomButtonState();
-            selectedRoomId = roomId;
-            isEditingRoomName = false;
-            document.querySelectorAll(".room.selected").forEach(r => r.classList.remove("selected"));
-            const el = document.querySelector(`#map-container #${CSS.escape(roomId)}`);
-            if (el) el.classList.add("selected");
-            showRoomSummary(currentFloor, roomId);
-            setFloorNotice(`Added ${defaultName} to ${currentFloor.name}.`);
         });
     }
 
@@ -557,13 +575,14 @@ function setupFloorAndRoomControls() {
     document.getElementById("view-ticket-close")?.addEventListener("click", () => closeDialog(viewTicketDialog));
     document.getElementById("view-ticket-done")?.addEventListener("click", () => closeDialog(viewTicketDialog));
 
-    const reportDialog = document.getElementById("report-problem-dialog");
-    document.getElementById("report-problem-cancel")?.addEventListener("click", () => closeDialog(reportDialog));
-    document.getElementById("report-problem-form")?.addEventListener("submit", handleReportProblemSubmit);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
     setupFloorAndRoomControls();
-    const floor = FloorData.getFloors()[0];
+    const floor = FloorData.getFloor(FloorData.getSelectedFloorId()) || FloorData.getFloors()[0];
+    if (!floor) {
+        setFloorNotice("No floors are configured yet. Use + Add Floor to create one.");
+        return;
+    }
     switchToFloor(floor);
 });

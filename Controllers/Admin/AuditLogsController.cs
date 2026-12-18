@@ -6,7 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult AuditLogs()
         {
-            return View("~/Views/Admin/AuditLogs/AuditLogs.cshtml");
+            return RedirectToAction("AuditLogs", "Admin");
         }
     }
 }

@@ -1,6 +1,35 @@
 @{
     ViewData["Title"] = "Campus Issue Reporting";
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    ViewData["HidePublicChrome"] = !isAuthenticated;
+    var reportController = "Tickets";
+    var reportAction = "Create";
+
+    if (User.IsInRole("Admin"))
+    {
+        reportController = "Report";
+        reportAction = "Index";
+    }
+    else if (User.IsInRole("Student"))
+    {
+        reportController = "StudentReport";
+        reportAction = "StudentReport";
+    }
+    else if (User.IsInRole("Teacher"))
+    {
+        reportController = "TeacherReport";
+        reportAction = "TeacherReport";
+    }
+    else if (User.IsInRole("ITPersonnel"))
+    {
+        reportController = "ITReport";
+        reportAction = "ITReport";
+    }
+    else if (User.IsInRole("MaintenancePersonnel"))
+    {
+        reportController = "MaintenanceReport";
+        reportAction = "MaintenanceReport";
+    }
 }
 
 <main class="pupscout-landing">
@@ -14,7 +43,7 @@
             <div class="landing-actions">
                 @if (isAuthenticated)
                 {
-                    <a asp-controller="Tickets" asp-action="Create" class="btn btn-light btn-lg">Submit a report</a>
+                    <a asp-controller="@reportController" asp-action="@reportAction" class="btn btn-light btn-lg">Submit a report</a>
                     <a asp-controller="Tickets" asp-action="MyReports" class="btn btn-outline-light btn-lg">View my reports</a>
                 }
                 else

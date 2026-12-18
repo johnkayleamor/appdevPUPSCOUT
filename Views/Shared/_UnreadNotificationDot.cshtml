@@ -1,0 +1,12 @@
+@inject appdevPUPSCOUT.Data.ApplicationDbContext DbContext
+
+@{
+    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var hasUnreadNotifications = userId is not null
+        && DbContext.Notifications.Any(notification => notification.UserId == userId && !notification.IsRead);
+}
+
+@if (hasUnreadNotifications)
+{
+    <span class="notification-unread-dot" role="img" aria-label="Unread notifications" title="Unread notifications"></span>
+}

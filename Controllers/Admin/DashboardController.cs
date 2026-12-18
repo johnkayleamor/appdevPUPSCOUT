@@ -6,7 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult Dashboard()
         {
-            return View("~/Views/Admin/Dashboard/Dashboard.cshtml");
+            return RedirectToAction("Dashboard", "Admin");
         }
     }
 }

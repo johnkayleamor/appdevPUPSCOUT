@@ -473,14 +473,18 @@ public class AdminController(
                 (t.Room != null && t.Room.Name.Contains(search)));
         }
 
+        var orderedQuery = query
+            .OrderBy(t => t.Status == TicketStatus.Closed || t.Status == TicketStatus.InvalidSpam)
+            .ThenBy(t => t.Status != TicketStatus.Pending);
+
         if (string.Equals(sort, "date", StringComparison.OrdinalIgnoreCase))
         {
-            query = query.OrderByDescending(t => t.CreatedAt);
+            query = orderedQuery.ThenByDescending(t => t.CreatedAt);
         }
         else
         {
-            query = query
-                .OrderBy(t => t.AssigneeId != null)
+            query = orderedQuery
+                .ThenBy(t => t.AssigneeId != null)
                 .ThenByDescending(t => t.NeedsAssignment)
                 .ThenByDescending(t => t.NeedsReview)
                 .ThenByDescending(t => t.Priority)
@@ -729,7 +733,6 @@ public class AdminController(
             .Include(t => t.Equipment)
             .Include(t => t.Reporter)
             .Include(t => t.Assignee)
-            .Where(t => t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam)
             .Where(t => t.CreatedAt >= start && t.CreatedAt <= end.AddDays(1))
             .AsQueryable();
 
@@ -754,10 +757,10 @@ public class AdminController(
             Tickets = tickets,
             Counts = counts,
             StatusCounts = new Dictionary<TicketStatus, int>(counts),
-            TotalCount = tickets.Count
+            TotalCount = tickets.Count(t => t.Status != TicketStatus.Closed && t.Status != TicketStatus.InvalidSpam)
         };
 
-        return View(model);
+        return View("Dashboard/Dashboard", model);
     }
 
     public async Task<IActionResult> MostReported(DateTime? startDate, DateTime? endDate, DateTime? from, DateTime? to, DateTime? startParam, DateTime? endParam)
@@ -847,7 +850,7 @@ public class AdminController(
             EquipmentJson = equipmentJson
         };
 
-        return View("MostReported", model);
+        return View("MostReported/MostReported", model);
     }
 
     public async Task<IActionResult> AuditLogs(string? userId, DateTime? from, DateTime? to, int page = 1)

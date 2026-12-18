@@ -1,141 +1,152 @@
 @model List<appdevPUPSCOUT.Models.UserRoleViewModel>
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "User Management";
+
+    string RoleDisplayName(string role) => role switch
+    {
+        "Teacher" => "Teacher/Faculty",
+        "ITPersonnel" => "IT Equipment Personnel",
+        "MaintenancePersonnel" => "Maintenance Personnel",
+        _ => role
+    };
 }
 
-<h1>User Management</h1>
-
-@if (TempData["Message"] is string msg)
-{
-    <div class="alert alert-success">@msg</div>
-}
-@if (TempData["Error"] is string err)
-{
-    <div class="alert alert-danger">@err</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/user-management.css" asp-append-version="true" />
 }
 
-<form asp-action="ClearOtpLimits" method="post" class="row g-2 mb-3">
-    <div class="col-md-4">
-        <input type="email" name="email" class="form-control" placeholder="user@pup.edu.ph" required />
+<div class="um">
+    <div class="um-header">
+        <h1>User Management</h1>
+        <p>Manage user roles, access and report activity.</p>
     </div>
-    <div class="col-md-4">
-        <input type="text" name="reason" class="form-control" placeholder="Reason" required />
-    </div>
-    <div class="col-md-2">
-        <button class="btn btn-sm btn-warning" type="submit">Clear OTP limits</button>
-    </div>
-</form>
 
-<table class="table">
-    <thead>
-        <tr>
-            <th>Email</th>
-            <th>Current Role</th>
-            <th>Status</th>
-            <th>Availability</th>
-            <th>Invalid Reports</th>
-            <th>High requests lowered (current)</th>
-            <th>Change Role</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var user in Model)
-        {
-            <tr>
-                <td>@user.Email</td>
-                <td>
-                    @user.SelectedRole
-                    @if (user.Roles.Count > 1)
-                    {
-                        <span class="badge bg-warning text-dark">multiple roles</span>
-                    }
-                </td>
-                <td>
-                    @if (user.IsDeactivated)
-                    {
-                        <span class="badge bg-danger">Deactivated</span>
-                    }
-                    else if (user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)
-                    {
-                        <span class="badge bg-warning text-dark">Suspended until @user.LockoutEnd.Value.ToString("u")</span>
-                    }
-                    else
-                    {
-                        <span class="badge bg-success">Active</span>
-                    }
-                </td>
-                <td>
+    @if (TempData["Message"] is string msg)
+    {
+        <div class="um-toast" role="status">@msg</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="um-toast um-toast-error" role="alert">@err</div>
+    }
+
+    <section class="um-section">
+        <div class="um-section-head">
+            <div>
+                <h2>Users</h2>
+                <p>Review accounts and manage permissions.</p>
+            </div>
+            <span class="um-count">@Model.Count users</span>
+        </div>
+
+        <div class="um-list">
+            @if (Model.Count == 0)
+            {
+                <div class="um-empty-card">No users to display.</div>
+            }
+            @foreach (var user in Model)
+            {
+                var suspended = !user.IsDeactivated && user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow;
+                var status = user.IsDeactivated ? "Deactivated" : suspended ? $"Suspended until {user.LockoutEnd:yyyy-MM-dd}" : "Active";
+                var statusClass = user.IsDeactivated ? "is-inactive" : suspended ? "is-suspended" : "is-active";
+                var currentRoles = user.Roles.Count == 0 ? "No role assigned" : string.Join(", ", user.Roles);
+
+                <article class="um-card">
+                    <div class="um-card-top">
+                        <div class="um-user-meta">
+                            <h3 class="um-email">@user.Email</h3>
+                            <p class="um-current-role">Current role: @currentRoles</p>
+                        </div>
+                        <div class="um-stat-group">
+                            <span class="um-stat-label">Status</span>
+                            <span class="um-status-pill @statusClass">
+                                <span class="um-status-dot"></span>@status
+                            </span>
+                        </div>
+                        <div class="um-stat-group">
+                            <span class="um-stat-label">Invalid reports</span>
+                            <span class="um-invalid-count @(user.InvalidReportCount >= 3 ? "is-warning" : "")">@user.InvalidReportCount</span>
+                        </div>
+                    </div>
+
+                    <hr class="um-divider" />
+
+                    <div class="um-card-bottom">
+                        <form asp-controller="Admin" asp-action="ChangeRole" method="post" class="um-role-form">
+                            <input type="hidden" name="userId" value="@user.UserId" />
+                            <label class="um-field-label" for="role-@user.UserId">Change role</label>
+                            <div class="um-control-row">
+                                <select id="role-@user.UserId" name="role" class="um-select" required>
+                                    @foreach (var role in user.AllRoles)
+                                    {
+                                        <option value="@role" selected="@(role == user.SelectedRole ? "selected" : null)">@RoleDisplayName(role)</option>
+                                    }
+                                </select>
+                                <button type="submit" class="um-btn um-btn-primary">Save</button>
+                            </div>
+                        </form>
+
+                        <form asp-controller="Admin" asp-action="Suspend" method="post" class="um-account-action-form"
+                              data-account-action-form
+                              data-suspend-url="@Url.Action("Suspend", "Admin")"
+                              data-deactivate-url="@Url.Action("Deactivate", "Admin")"
+                              data-reactivate-url="@Url.Action("Reactivate", "Admin")">
+                            <input type="hidden" name="userId" value="@user.UserId" />
+                            <input type="hidden" name="days" value="" data-suspension-days disabled />
+                            <label class="um-field-label" for="account-action-@user.UserId">Account actions</label>
+                            <div class="um-control-row um-action-row">
+                                <select id="account-action-@user.UserId" name="accountAction" class="um-select" data-account-action required>
+                                    <option value="" selected disabled>Select action</option>
+                                    <option value="suspend-7">Suspend 7d</option>
+                                    <option value="suspend-30">Suspend 30d</option>
+                                    <option value="deactivate">Deactivate</option>
+                                    <option value="reactivate">Reactivate</option>
+                                </select>
+                                <input type="text" name="reason" class="um-input" placeholder="Reason" required aria-label="Reason for account action" />
+                                <button type="submit" class="um-btn um-btn-primary">Apply action</button>
+                            </div>
+                        </form>
+                    </div>
+
                     @if (user.IsPersonnel)
                     {
-                        <form asp-action="ChangeAvailability" method="post" class="d-flex flex-column gap-1">
-                            <input type="hidden" name="userId" value="@user.UserId" />
-                            <select name="availability" class="form-select form-select-sm">
-                                @foreach (var availability in Enum.GetValues<appdevPUPSCOUT.Models.PersonnelAvailability>())
-                                {
-                                    <option value="@availability" selected="@(user.Availability == availability ? "selected" : null)">@availability</option>
-                                }
-                            </select>
-                            <input type="number" name="maxOpenTickets" min="1" class="form-control form-control-sm"
-                                   value="@user.MaxOpenTickets" placeholder="Default @user.EffectiveMaxOpenTickets" />
-                            <small>Open: @user.OpenTicketCount / @user.EffectiveMaxOpenTickets</small>
-                            <button type="submit" class="btn btn-sm btn-primary">Save</button>
-                        </form>
+                        <details class="um-extra-tools">
+                            <summary>Personnel availability and capacity</summary>
+                            <form asp-controller="Admin" asp-action="ChangeAvailability" method="post" class="um-role-form um-personnel-form">
+                                <input type="hidden" name="userId" value="@user.UserId" />
+                                <div class="um-control-row">
+                                    <select id="availability-@user.UserId" name="availability" class="um-select" aria-label="Personnel availability">
+                                        @foreach (var availability in Enum.GetValues<appdevPUPSCOUT.Models.PersonnelAvailability>())
+                                        {
+                                            <option value="@availability" selected="@(user.Availability == availability ? "selected" : null)">@availability</option>
+                                        }
+                                    </select>
+                                    <input type="number" name="maxOpenTickets" min="1" class="um-input"
+                                           value="@user.MaxOpenTickets" placeholder="Default @user.EffectiveMaxOpenTickets"
+                                           aria-label="Maximum open tickets" />
+                                    <button type="submit" class="um-btn um-btn-primary">Save</button>
+                                </div>
+                                <span class="um-capacity-note">Open tickets: @user.OpenTicketCount / @user.EffectiveMaxOpenTickets</span>
+                            </form>
+                        </details>
                     }
-                    else
-                    {
-                        <span class="text-muted">n/a</span>
-                    }
-                </td>
-                <td>
-                    @if (user.InvalidReportCount >= 3)
-                    {
-                        <span class="badge bg-danger">@user.InvalidReportCount (review)</span>
-                    }
-                    else
-                    {
-                        @user.InvalidReportCount
-                    }
-                </td>
-                <td>@user.HighRequestsLoweredCount</td>
-                <td>
-                    <form asp-action="ChangeRole" method="post" class="d-flex gap-2">
-                        <input type="hidden" name="userId" value="@user.UserId" />
-                        <select name="role" class="form-select form-select-sm">
-                            @foreach (var role in user.AllRoles)
-                            {
-                                <option value="@role" selected="@(role == user.SelectedRole ? "selected" : null)">@role</option>
-                            }
-                        </select>
-                        <button type="submit" class="btn btn-sm btn-primary">Save</button>
-                    </form>
-                </td>
-                <td>
-                    <form asp-action="Suspend" method="post" class="mb-1">
-                        <input type="hidden" name="userId" value="@user.UserId" />
-                        <input type="hidden" name="days" value="7" />
-                        <textarea name="reason" class="form-control form-control-sm mb-1" placeholder="Reason" required></textarea>
-                        <button type="submit" class="btn btn-sm btn-warning">Suspend 7d</button>
-                    </form>
-                    <form asp-action="Suspend" method="post" class="mb-1">
-                        <input type="hidden" name="userId" value="@user.UserId" />
-                        <input type="hidden" name="days" value="30" />
-                        <textarea name="reason" class="form-control form-control-sm mb-1" placeholder="Reason" required></textarea>
-                        <button type="submit" class="btn btn-sm btn-warning">Suspend 30d</button>
-                    </form>
-                    <form asp-action="Deactivate" method="post" class="mb-1">
-                        <input type="hidden" name="userId" value="@user.UserId" />
-                        <textarea name="reason" class="form-control form-control-sm mb-1" placeholder="Reason" required></textarea>
-                        <button type="submit" class="btn btn-sm btn-danger">Deactivate</button>
-                    </form>
-                    <form asp-action="Reactivate" method="post">
-                        <input type="hidden" name="userId" value="@user.UserId" />
-                        <textarea name="reason" class="form-control form-control-sm mb-1" placeholder="Reason" required></textarea>
-                        <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
-                    </form>
-                </td>
-            </tr>
-        }
-    </tbody>
-</table>
+                </article>
+            }
+        </div>
+    </section>
+
+    <details class="um-otp-disclosure">
+        <summary>Clear OTP limits</summary>
+        <form asp-controller="Admin" asp-action="ClearOtpLimits" method="post" class="um-otp-form">
+            <input type="email" name="email" class="um-input" placeholder="user@pup.edu.ph" required aria-label="User email" />
+            <input type="text" name="reason" class="um-input" placeholder="Reason" required aria-label="Reason for clearing OTP limits" />
+            <button class="um-btn um-btn-primary" type="submit">Clear limits</button>
+        </form>
+    </details>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin/user-management-actions.js" asp-append-version="true"></script>
+}

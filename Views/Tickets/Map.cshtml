@@ -1,5 +1,33 @@
 @{
     ViewData["Title"] = "Floor Map";
+    var reportController = "Tickets";
+    var reportAction = "Create";
+    if (User.IsInRole("Admin"))
+    {
+        reportController = "Report";
+        reportAction = "Index";
+    }
+    else if (User.IsInRole("Student"))
+    {
+        reportController = "StudentReport";
+        reportAction = "StudentReport";
+    }
+    else if (User.IsInRole("Teacher"))
+    {
+        reportController = "TeacherReport";
+        reportAction = "TeacherReport";
+    }
+    else if (User.IsInRole("ITPersonnel"))
+    {
+        reportController = "ITReport";
+        reportAction = "ITReport";
+    }
+    else if (User.IsInRole("MaintenancePersonnel"))
+    {
+        reportController = "MaintenanceReport";
+        reportAction = "MaintenanceReport";
+    }
+    var reportUrl = Url.Action(reportAction, reportController);
     var buildings = (List<appdevPUPSCOUT.Models.Building>)ViewBag.Buildings;
     var floors = (List<appdevPUPSCOUT.Models.Floor>)ViewBag.Floors;
     var rooms = (List<appdevPUPSCOUT.Models.Room>)ViewBag.Rooms;
@@ -27,7 +55,7 @@
 </style>
 <div class="list-view-link d-flex justify-content-between align-items-center">
     <h1 class="h3 mb-0">Floor Map</h1>
-    <a class="btn btn-outline-secondary" href="/Tickets/Create" style="min-height:44px;">List view</a>
+    <a class="btn btn-outline-secondary" href="@reportUrl" style="min-height:44px;">List view</a>
 </div>
 
 <form method="get" asp-action="Map" class="mb-3 d-flex gap-2 flex-wrap">
@@ -85,12 +113,13 @@
         <ul id="panelEquipment"></ul>
         <div class="d-flex gap-2 flex-wrap">
             <a id="viewTicketBtn" class="btn btn-secondary d-none" href="#" style="min-height:44px;">View ticket</a>
-            <a id="reportBtn" class="btn btn-primary" href="/Tickets/Create" style="min-height:44px;">Report a problem</a>
+            <a id="reportBtn" class="btn btn-primary" href="@reportUrl" style="min-height:44px;">Report a problem</a>
         </div>
     </div>
 </div>
 
 <div id="mapRoomData" data-room-data="@((string)ViewBag.RoomDataJson)" hidden></div>
+<div id="mapConfig" data-report-url="@reportUrl" hidden></div>
 
 <script nonce="@cspNonce">
     // Read the JSON from a data attribute so Razor encodes it safely.
@@ -123,7 +152,12 @@
                 viewTicketBtn.removeAttribute('href');
                 viewTicketBtn.classList.add('d-none');
             }
-            document.getElementById('reportBtn').href = '/Tickets/Create?buildingId=' + selectedBuildingId + '&floorId=' + selectedFloorId + '&roomId=' + roomId + '&source=Map';
+            const reportUrl = new URL(document.getElementById('mapConfig').dataset.reportUrl, window.location.origin);
+            reportUrl.searchParams.set('buildingId', selectedBuildingId);
+            reportUrl.searchParams.set('floorId', selectedFloorId);
+            reportUrl.searchParams.set('roomId', roomId);
+            reportUrl.searchParams.set('source', 'Map');
+            document.getElementById('reportBtn').href = reportUrl.href;
 
             const panel = document.getElementById('roomPanel');
             panel.style.display = 'block';

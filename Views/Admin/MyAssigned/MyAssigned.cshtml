@@ -15,12 +15,12 @@
         <p>Tickets currently assigned to your account for inspection, repair, or verification.</p>
     </div>
 
-    <form class="filter-bar" id="ticketForm" method="get" onsubmit="applyFilters(event)">
+    <form class="filter-bar" id="ticketForm" method="get">
         <div class="filter-controls">
             <div class="select-field" id="statusDD">
                 <label>Status</label>
                 <input type="hidden" name="status" id="statusVal" value="" />
-                <button type="button" class="dd-trigger" onclick="toggleDD('statusDD')">
+                <button type="button" class="dd-trigger" data-dropdown-toggle="statusDD">
                     <span class="dd-label">All statuses</span>
                     <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
                 </button>
@@ -30,7 +30,7 @@
             <div class="select-field" id="prioDD">
                 <label>Priority</label>
                 <input type="hidden" name="priority" id="prioVal" value="" />
-                <button type="button" class="dd-trigger" onclick="toggleDD('prioDD')">
+                <button type="button" class="dd-trigger" data-dropdown-toggle="prioDD">
                     <span class="dd-label">All priorities</span>
                     <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9" /></svg>
                 </button>
@@ -39,7 +39,7 @@
 
             <div class="btn-group">
                 <button type="submit" class="btn-primary">Filter</button>
-                <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
+                <button type="button" class="btn-secondary" id="resetFiltersBtn">Reset</button>
             </div>
         </div>
         <span class="count-badge" id="countBadge">Showing <strong>@tickets.Count</strong> assigned @(tickets.Count == 1 ? "ticket" : "tickets")</span>

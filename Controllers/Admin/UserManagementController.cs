@@ -6,8 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult UserManagement()
         {
-            
-            return View("~/Views/Admin/UserManagement/UserManagement.cshtml");
+            return RedirectToAction("Users", "Admin");
         }
     }
 }

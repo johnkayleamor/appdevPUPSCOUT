@@ -1,6 +1,8 @@
 @{
     Layout = "~/Views/Shared/_ITLayout.cshtml";
     ViewData["Title"] = "Floor Map";
+    var floorMapJson = ViewBag.FloorMapJson as string ?? "{}";
+    var reportUrl = Url.Action("ITReport", "ITReport");
 }
 
 <link rel="stylesheet" href="~/css/it/it-floor-map.css" asp-append-version="true" />
@@ -15,8 +17,7 @@
             <span id="toolbar-room-count" class="toolbar-meta">18 rooms</span>
         </div>
         <div class="toolbar-right">
-            <button type="button" id="add-floor-btn" class="btn-outline-crimson">+ Add Floor</button>
-            <button type="button" id="add-room-btn" class="btn-solid-crimson">+ Add Room</button>
+            <a href="@reportUrl" class="btn-outline-crimson">+ Submit Report</a>
         </div>
     </section>
 
@@ -50,41 +51,9 @@
     </div>
 </div>
 
-<dialog id="add-floor-dialog" class="app-dialog">
-    <form id="add-floor-form" novalidate>
-        <h4>Add Floor</h4>
-        <label for="new-floor-name" class="field-label">Floor name</label>
-        <input id="new-floor-name" type="text" class="field-input" maxlength="40"
-               placeholder="e.g., Floor 2" autocomplete="off" />
-
-        <label for="new-floor-template" class="field-label">Map template</label>
-        <select id="new-floor-template" class="field-input"></select>
-
-        <p class="dialog-hint">All rooms in the template start unconfigured until added.</p>
-        <p id="add-floor-error" class="form-error" role="alert" hidden></p>
-
-        <div class="dialog-actions">
-            <button type="button" id="add-floor-cancel" class="btn-secondary">Cancel</button>
-            <button type="submit" id="add-floor-submit" class="btn-solid-crimson">Create Floor</button>
-        </div>
-    </form>
-</dialog>
-
-<dialog id="add-room-dialog" class="app-dialog">
-    <form id="add-room-form" novalidate>
-        <h4>Add Room</h4>
-        <label for="new-room-slot" class="field-label">Select room (room-1 to room-18)</label>
-        <select id="new-room-slot" class="field-input"></select>
-        <p id="add-room-error" class="form-error" role="alert" hidden></p>
-
-        <div class="dialog-actions">
-            <button type="button" id="add-room-cancel" class="btn-secondary">Cancel</button>
-            <button type="submit" id="add-room-submit" class="btn-solid-crimson">Add Room</button>
-        </div>
-    </form>
-</dialog>
+<div id="floorMapData" data-floor-data="@floorMapJson" data-report-url="@reportUrl" data-ticket-url="@Url.Action("Details", "Tickets")" hidden></div>
 
 @section Scripts {
-    <script src="~/js/it/it-floor-data.js" asp-append-version="true"></script>
-    <script src="~/js/it/it-floor-map.js" asp-append-version="true"></script>
+    <script src="~/js/shared/floor-map-data.js" asp-append-version="true"></script>
+    <script src="~/js/shared/role-floor-map.js" asp-append-version="true"></script>
 }

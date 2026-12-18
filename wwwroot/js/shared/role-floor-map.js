@@ -37,6 +37,13 @@ function resetPanel() {
 }
 
 function renderIssue(i) {
+  const ticketBaseUrl = document.getElementById("floorMapData")?.dataset.ticketUrl;
+  let ticketUrl = "";
+  if (ticketBaseUrl && Number.isInteger(Number(i.id))) {
+    const url = new URL(ticketBaseUrl, window.location.origin);
+    url.searchParams.set("id", i.id);
+    ticketUrl = `<a href="${esc(url.href)}">View ticket</a>`;
+  }
   return `
     <li class="issue">
       <details>
@@ -46,8 +53,22 @@ function renderIssue(i) {
         </summary>
         <p class="issue-desc">${esc(i.description)}</p>
         <p class="issue-meta">${esc(i.category)} &middot; Reported ${esc(i.reportedAt)}</p>
+        ${ticketUrl}
       </details>
     </li>`;
+}
+
+function getRoomReportUrl(floor, room) {
+  const baseUrl = document.getElementById("floorMapData")?.dataset.reportUrl;
+  const building = FloorData.getBuilding();
+  if (!baseUrl || !building?.id || !room?.id) return "";
+
+  const url = new URL(baseUrl, window.location.origin);
+  url.searchParams.set("buildingId", building.id);
+  url.searchParams.set("floorId", floor.id);
+  url.searchParams.set("roomId", room.id);
+  url.searchParams.set("source", "Map");
+  return url.href;
 }
 
 function showRoomSummary(floor, svgRoomId) {
@@ -88,7 +109,10 @@ function showRoomSummary(floor, svgRoomId) {
     ? teamOrder.map(team => `
         <h4 class="team-heading">${esc(team)} (${groups[team].length})</h4>
         <ul class="issue-list">${groups[team].map(renderIssue).join("")}</ul>`).join("")
-    : `<p class="setup-copy">No pending issues</p>`;
+    : `<p class="setup-copy">${FloorData.getOpenReportCount(room) > 0
+      ? "Report details are limited to the assigned team and administrators."
+      : "No pending reports."}</p>`;
+  const reportUrl = getRoomReportUrl(floor, room);
 
   panel.innerHTML = `
     <div class="details-kicker">ROOM DETAILS</div>
@@ -99,9 +123,9 @@ function showRoomSummary(floor, svgRoomId) {
     </div>
     <hr class="details-divider" />
     <p class="pending-count"><b>Open reports:</b> ${FloorData.getOpenReportCount(room)}</p>
-    <p class="pending-count"><b>Pending reports:</b> ${pending.length}</p>
     ${teamsHtml}
-    ${resolvedCount ? `<p class="resolved-note">Resolved: ${resolvedCount}</p>` : ""}`;
+    ${resolvedCount ? `<p class="resolved-note">Resolved: ${resolvedCount}</p>` : ""}
+    ${reportUrl ? `<a class="btn-outline-crimson" href="${esc(reportUrl)}">Report an issue in this room</a>` : ""}`;
 }
 
 function applyRoomStatusClass(el, status) {

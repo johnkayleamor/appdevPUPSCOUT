@@ -10,7 +10,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/auth.css" asp-append-version="true" />
 </head>
 <body>
@@ -61,6 +60,10 @@
                         </button>
                     </div>
                     <span asp-validation-for="Input.Password" class="field-error"></span>
+                </div>
+
+                <div class="forgot-password-row">
+                    <a asp-area="Identity" asp-page="/Account/ForgotPassword" class="auth-text-link">Forgot password?</a>
                 </div>
 
                 <button type="submit" class="btn-submit">Log In</button>

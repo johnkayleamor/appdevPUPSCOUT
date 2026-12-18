@@ -229,6 +229,126 @@ table {
     text-decoration: none;
 }
 
+.ticket-details-page {
+    width: 100%;
+}
+
+.ticket-details-notice {
+    margin-bottom: 14px;
+    padding: 11px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+}
+
+.ticket-details-notice.is-success {
+    background: #E6F6EC;
+    color: #15803D;
+}
+
+.ticket-details-notice.is-error {
+    background: #FEE2E2;
+    color: #B91C1C;
+}
+
+.ticket-details-page .table-wrap {
+    min-width: 0;
+}
+
+.ticket-details-page .info-table td,
+.ticket-details-page .log-table td {
+    overflow-wrap: anywhere;
+}
+
+.ticket-comment-form,
+.ticket-workflow-form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+}
+
+.ticket-comment-form {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #E2E8F0;
+}
+
+.ticket-comment-form label,
+.ticket-workflow-form label {
+    color: var(--text-dark);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.ticket-comment-form textarea,
+.ticket-workflow-form textarea {
+    width: 100%;
+    min-height: 76px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--white);
+    color: var(--text-dark);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.ticket-action-button {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--white);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ticket-action-button.is-primary {
+    background: var(--maroon);
+}
+
+.ticket-action-button.is-success {
+    background: #15803D;
+}
+
+.ticket-action-button.is-danger {
+    background: #B91C1C;
+}
+
+.comment-remove-form {
+    margin-top: 9px;
+}
+
+.comment-remove-form .ticket-action-button {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 11px;
+}
+
+.ticket-workflow-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+    margin-top: 18px;
+}
+
+.ticket-workflow-card {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    background: var(--white);
+}
+
+.ticket-workflow-card h2 {
+    margin-bottom: 14px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
 @media (max-width: 900px) {
     .sketch-layout {
         grid-template-columns: 1fr;

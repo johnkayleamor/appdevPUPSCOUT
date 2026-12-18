@@ -6,8 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult MostReported()
         {
-          
-            return View("~/Views/Admin/MostReported/MostReported.cshtml");
+            return RedirectToAction("MostReported", "Admin");
         }
     }
 }

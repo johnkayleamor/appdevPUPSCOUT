@@ -1,11 +1,13 @@
 @model List<appdevPUPSCOUT.Models.Ticket>
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "All Tickets";
     var staff = (List<appdevPUPSCOUT.Models.StaffAssignmentOption>)ViewBag.StaffOptions;
     var staffById = staff.ToDictionary(option => option.User.Id);
     int page = ViewBag.Page;
     int totalPages = ViewBag.TotalPages;
+    int total = ViewBag.Total;
     string? status = ViewBag.Status;
     string? priority = ViewBag.Priority;
     string? category = ViewBag.Category;
@@ -15,192 +17,272 @@
     DateTime? from = ViewBag.From;
     DateTime? to = ViewBag.To;
     string? search = ViewBag.Search;
+    string? sort = ViewBag.Sort;
     var adminUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 }
 
-<h1>All Tickets</h1>
-
-@if (TempData["Message"] is string msg)
-{
-    <div class="alert alert-success">@msg</div>
-}
-@if (TempData["Error"] is string err)
-{
-    <div class="alert alert-danger">@err</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/all-ticket.css" asp-append-version="true" />
 }
 
-<form method="get" asp-action="Tickets" class="row g-2 mb-3">
-    <div class="col-md-2">
-        <select name="status" class="form-select">
-            <option value="">All statuses</option>
-            @foreach (var s in Enum.GetValues<appdevPUPSCOUT.Models.TicketStatus>())
-            {
-                <option value="@s" selected="@(status == s.ToString() ? "selected" : null)">@s</option>
-            }
-        </select>
+<div class="all-tickets-page">
+    <div class="head-row">
+        <div>
+            <h1>All Tickets</h1>
+            <p>Review reports, assign personnel, and manage ticket priorities.</p>
+        </div>
     </div>
-    <div class="col-md-2">
-        <select name="priority" class="form-select">
-            <option value="">All priorities</option>
-            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(p => p != appdevPUPSCOUT.Models.TicketPriority.Critical))
-            {
-                <option value="@p" selected="@(priority == p.ToString() ? "selected" : null)">@p</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select name="category" class="form-select">
-            <option value="">All categories</option>
-            @foreach (var c in Enum.GetValues<appdevPUPSCOUT.Models.TicketCategory>())
-            {
-                <option value="@c" selected="@(category == c.ToString() ? "selected" : null)">@c</option>
-            }
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select name="assigneeId" class="form-select">
-            <option value="">All assignees</option>
-            <option value="unassigned" selected="@(assigneeId == "unassigned" ? "selected" : null)">Unassigned</option>
-            @foreach (var option in staff)
-            {
-                <option value="@option.User.Id" selected="@(assigneeId == option.User.Id ? "selected" : null)">
-                    @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
-                </option>
-            }
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select name="needsReview" class="form-select">
-            <option value="">All review states</option>
-            <option value="true" selected="@(needsReview == true ? "selected" : null)">Needs review</option>
-            <option value="false" selected="@(needsReview == false ? "selected" : null)">No review needed</option>
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select name="needsAssignment" class="form-select">
-            <option value="">All assignment states</option>
-            <option value="true" selected="@(needsAssignment == true ? "selected" : null)">Needs assignment</option>
-            <option value="false" selected="@(needsAssignment == false ? "selected" : null)">Assignment handled</option>
-        </select>
-    </div>
-    <div class="col-md-1">
-        <input type="date" name="from" value="@(from?.ToString("yyyy-MM-dd"))" class="form-control" />
-    </div>
-    <div class="col-md-1">
-        <input type="date" name="to" value="@(to?.ToString("yyyy-MM-dd"))" class="form-control" />
-    </div>
-    <div class="col-md-2">
-        <input type="text" name="search" value="@search" class="form-control" placeholder="Tracking or room" />
-    </div>
-    <div class="col-md-12">
-        <button class="btn btn-primary" type="submit" style="min-height:44px;">Filter</button>
-        <a asp-action="Tickets" class="btn btn-outline-secondary" style="min-height:44px;">Reset</a>
-    </div>
-</form>
 
-<table class="table table-sm">
-    <thead>
-        <tr>
-            <th>Tracking</th>
-            <th>Room / Equipment</th>
-            <th>Category</th>
-            <th>Priority</th>
-            <th>Status</th>
-            <th>Reporter</th>
-            <th>Assignee</th>
-            <th>Date</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var t in Model)
+    @if (TempData["Message"] is string msg)
+    {
+        <div class="ticket-notice is-success" role="status">@msg</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="ticket-notice is-error" role="alert">@err</div>
+    }
+
+    <form method="get" asp-action="Tickets" class="filter-bar">
+        <div class="filter-controls">
+            <div class="select-field">
+                <label for="status">Status</label>
+                <select id="status" name="status" class="dd-trigger">
+                    <option value="">All statuses</option>
+                    @foreach (var value in Enum.GetValues<appdevPUPSCOUT.Models.TicketStatus>())
+                    {
+                        <option value="@value" selected="@(status == value.ToString() ? "selected" : null)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="select-field">
+                <label for="priority">Priority</label>
+                <select id="priority" name="priority" class="dd-trigger">
+                    <option value="">All priorities</option>
+                    @foreach (var value in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(value => value != appdevPUPSCOUT.Models.TicketPriority.Critical))
+                    {
+                        <option value="@value" selected="@(priority == value.ToString() ? "selected" : null)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="select-field">
+                <label for="category">Category</label>
+                <select id="category" name="category" class="dd-trigger">
+                    <option value="">All categories</option>
+                    @foreach (var value in Enum.GetValues<appdevPUPSCOUT.Models.TicketCategory>())
+                    {
+                        <option value="@value" selected="@(category == value.ToString() ? "selected" : null)">@value</option>
+                    }
+                </select>
+            </div>
+            <div class="select-field">
+                <label for="assigneeId">Assignee</label>
+                <select id="assigneeId" name="assigneeId" class="dd-trigger">
+                    <option value="">All assignees</option>
+                    <option value="unassigned" selected="@(assigneeId == "unassigned" ? "selected" : null)">Unassigned</option>
+                    @foreach (var option in staff)
+                    {
+                        <option value="@option.User.Id" selected="@(assigneeId == option.User.Id ? "selected" : null)">
+                            @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="select-field">
+                <label for="needsReview">Review</label>
+                <select id="needsReview" name="needsReview" class="dd-trigger">
+                    <option value="">All review states</option>
+                    <option value="true" selected="@(needsReview == true ? "selected" : null)">Needs review</option>
+                    <option value="false" selected="@(needsReview == false ? "selected" : null)">No review needed</option>
+                </select>
+            </div>
+            <div class="select-field">
+                <label for="needsAssignment">Assignment</label>
+                <select id="needsAssignment" name="needsAssignment" class="dd-trigger">
+                    <option value="">All assignment states</option>
+                    <option value="true" selected="@(needsAssignment == true ? "selected" : null)">Needs assignment</option>
+                    <option value="false" selected="@(needsAssignment == false ? "selected" : null)">Handled</option>
+                </select>
+            </div>
+            <div class="date-field">
+                <label for="from">From</label>
+                <input id="from" type="date" name="from" value="@(from?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="date-field">
+                <label for="to">To</label>
+                <input id="to" type="date" name="to" value="@(to?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="search-field">
+                <label for="search">Tracking / room</label>
+                <input id="search" type="search" name="search" value="@search" placeholder="Search reports" />
+            </div>
+            <div class="select-field">
+                <label for="sort">Sort</label>
+                <select id="sort" name="sort" class="dd-trigger">
+                    <option value="">Needs attention</option>
+                    <option value="date" selected="@(sort == "date" ? "selected" : null)">Newest first</option>
+                </select>
+            </div>
+            <div class="btn-group">
+                <button class="btn-primary" type="submit">Filter</button>
+                <a asp-action="Tickets" class="btn-secondary">Reset</a>
+            </div>
+        </div>
+        <span class="count-badge">Showing <strong>@total</strong> tickets</span>
+    </form>
+
+    <div class="ticket-list">
+        @if (Model.Count == 0)
         {
-            <tr>
-                <td><a asp-controller="Tickets" asp-action="Details" asp-route-id="@t.Id">@t.TrackingNumber</a></td>
-                <td>@t.Room?.Floor?.Building?.Name - @t.Room?.Floor?.Name - @t.Room?.Name<br /><small>@EquipmentKey.DisplayName(t)</small></td>
-                <td>@t.Category</td>
-                <td>
-                    @t.Priority
-                    @if (t.NeedsReview)
-                    {
-                        <span class="badge bg-warning text-dark">needs review</span>
-                    }
-                </td>
-                <td>
-                    @t.Status
-                    @if (t.NeedsAssignment)
-                    {
-                        <span class="badge bg-danger">needs assignment</span>
-                    }
-                </td>
-                <td>@t.Reporter?.Email</td>
-                <td>
-                    @(t.Assignee?.Email ?? "Unassigned")
-                    @if (t.AssigneeId is not null && staffById.TryGetValue(t.AssigneeId, out var assigneeOption))
-                    {
-                        <br /><small>@assigneeOption.Availability · @assigneeOption.OpenTickets/@assigneeOption.MaxOpenTickets</small>
-                    }
-                </td>
-                <td>@t.CreatedAt.ToString("u")</td>
-                <td>
-                    <form asp-action="AssignTicket" method="post" class="mb-1">
-                        <input type="hidden" name="id" value="@t.Id" />
-                        <select name="assigneeId" class="form-select form-select-sm">
-                            <option value="" disabled selected="@(t.AssigneeId is null ? "selected" : null)">Select personnel</option>
-                            @foreach (var option in staff)
-                            {
-                                <option value="@option.User.Id" selected="@(option.User.Id == t.AssigneeId ? "selected" : null)">
-                                    @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
-                                </option>
-                            }
-                        </select>
-                        <label class="form-check-label small mt-1">
-                            <input class="form-check-input" type="checkbox" name="confirmOverride" value="true" />
-                            Confirm override for Busy/OffDuty/at capacity
-                        </label>
-                        <button class="btn btn-sm btn-primary mt-1" type="submit">Assign</button>
-                    </form>
-                    <form asp-action="ChangePriority" method="post" class="mb-1">
-                        <input type="hidden" name="id" value="@t.Id" />
-                        <select name="priority" class="form-select form-select-sm">
-                            @foreach (var p in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(p => p != appdevPUPSCOUT.Models.TicketPriority.Critical))
-                            {
-                                <option value="@p" selected="@(p == t.Priority ? "selected" : null)">@p</option>
-                            }
-                        </select>
-                        <button class="btn btn-sm btn-secondary mt-1" type="submit">
-                            @(t.NeedsReview ? "Confirm / change" : "Priority")
-                        </button>
-                    </form>
-                    @{
-                        // Only offer invalid/spam when the service will allow it.
-                        var canMarkInvalid = t.Status != appdevPUPSCOUT.Models.TicketStatus.Closed
-                            && t.Status != appdevPUPSCOUT.Models.TicketStatus.InvalidSpam
-                            && t.ReporterId != adminUserId;
-                    }
-                    @if (canMarkInvalid)
-                    {
-                        <form asp-action="MarkInvalid" method="post">
-                            <input type="hidden" name="id" value="@t.Id" />
-                            <input type="text" name="reason" class="form-control form-control-sm mb-1"
-                                   placeholder="Reason (required)" required />
-                            <button class="btn btn-sm btn-danger" type="submit">Invalid/Spam</button>
-                        </form>
-                    }
-                </td>
-            </tr>
+            <div class="empty-state">No tickets match these filters.</div>
         }
-    </tbody>
-</table>
-
-@if (totalPages > 1)
-{
-    <nav>
-        <ul class="pagination">
-            @for (int i = 1; i <= totalPages; i++)
+        @foreach (var ticket in Model)
+        {
+            var location = string.Join(" - ", new[]
             {
-                <li class="page-item @(i == page ? "active" : "")">
-                    <a class="page-link" asp-action="Tickets"
+                ticket.Room?.Floor?.Building?.Name,
+                ticket.Room?.Floor?.Name,
+                ticket.Room?.Name
+            }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            var statusStyle = ticket.Status.ToString().ToLowerInvariant();
+            var priorityStyle = ticket.Priority.ToString().ToLowerInvariant();
+
+            <article class="ticket-card">
+                <header class="ticket-card-head">
+                    <div class="ticket-card-identity">
+                        <span class="ticket-eyebrow">Tracking number</span>
+                        <h2>
+                            <a class="track-link" asp-controller="Tickets" asp-action="Details" asp-route-id="@ticket.Id">
+                                @ticket.TrackingNumber
+                            </a>
+                        </h2>
+                    </div>
+                    <div class="ticket-badges">
+                        <span class="ticket-badge badge-status status-@statusStyle">@ticket.Status</span>
+                        <span class="ticket-badge badge-priority priority-@priorityStyle">@ticket.Priority priority</span>
+                        @if (ticket.NeedsReview)
+                        {
+                            <span class="ticket-badge badge-review">Needs review</span>
+                        }
+                        @if (ticket.NeedsAssignment)
+                        {
+                            <span class="ticket-badge badge-assignment">Needs assignment</span>
+                        }
+                    </div>
+                </header>
+
+                <dl class="ticket-summary-grid">
+                    <div class="ticket-summary-item">
+                        <dt>Category</dt>
+                        <dd>@ticket.Category</dd>
+                    </div>
+                    <div class="ticket-summary-item">
+                        <dt>Location</dt>
+                        <dd>@(string.IsNullOrWhiteSpace(location) ? "Not specified" : location)</dd>
+                    </div>
+                    <div class="ticket-summary-item">
+                        <dt>Equipment</dt>
+                        <dd>@EquipmentKey.DisplayName(ticket)</dd>
+                    </div>
+                    <div class="ticket-summary-item">
+                        <dt>Suggested urgency</dt>
+                        <dd>@ticket.SuggestedPriority</dd>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(ticket.SuggestedPriorityReason))
+                    {
+                        <div class="ticket-summary-item">
+                            <dt>Urgency reason</dt>
+                            <dd>@ticket.SuggestedPriorityReason</dd>
+                        </div>
+                    }
+                    <div class="ticket-summary-item">
+                        <dt>Reporter</dt>
+                        <dd>@(ticket.Reporter?.Email ?? "Unknown")</dd>
+                    </div>
+                    <div class="ticket-summary-item">
+                        <dt>Assignee</dt>
+                        <dd>
+                            @(ticket.Assignee?.Email ?? "Unassigned")
+                            @if (ticket.AssigneeId is not null && staffById.TryGetValue(ticket.AssigneeId, out var assigneeOption))
+                            {
+                                <small>@assigneeOption.Availability · @assigneeOption.OpenTickets/@assigneeOption.MaxOpenTickets tickets</small>
+                            }
+                        </dd>
+                    </div>
+                    <div class="ticket-summary-item">
+                        <dt>Created</dt>
+                        <dd>@ticket.CreatedAt.ToString("g")</dd>
+                    </div>
+                    <div class="ticket-summary-item ticket-description">
+                        <dt>Description</dt>
+                        <dd>@ticket.Description</dd>
+                    </div>
+                </dl>
+
+                @if (ticket.Status != appdevPUPSCOUT.Models.TicketStatus.Closed)
+                {
+                    <section class="ticket-management">
+                        <h3>Manage ticket</h3>
+                        <div class="ticket-action-grid">
+                            <form asp-action="AssignTicket" method="post" class="ticket-action-form">
+                                <input type="hidden" name="id" value="@ticket.Id" />
+                                <label for="assignee-@ticket.Id">Assign personnel</label>
+                                <select id="assignee-@ticket.Id" name="assigneeId" required>
+                                    <option value="" disabled selected="@(ticket.AssigneeId is null ? "selected" : null)">Select personnel</option>
+                                    @foreach (var option in staff)
+                                    {
+                                        <option value="@option.User.Id" selected="@(option.User.Id == ticket.AssigneeId ? "selected" : null)">
+                                            @option.User.Email (@option.Availability, @option.OpenTickets/@option.MaxOpenTickets)
+                                        </option>
+                                    }
+                                </select>
+                                <label class="override-check">
+                                    <input type="checkbox" name="confirmOverride" value="true" />
+                                    Confirm override for busy, off-duty, or at-capacity personnel
+                                </label>
+                                <button class="mini-btn btn-assign" type="submit">Assign</button>
+                            </form>
+
+                            <form asp-action="ChangePriority" method="post" class="ticket-action-form">
+                                <input type="hidden" name="id" value="@ticket.Id" />
+                                <label for="priority-@ticket.Id">Priority</label>
+                                <select id="priority-@ticket.Id" name="priority">
+                                    @foreach (var value in Enum.GetValues<appdevPUPSCOUT.Models.TicketPriority>().Where(value => value != appdevPUPSCOUT.Models.TicketPriority.Critical))
+                                    {
+                                        <option value="@value" selected="@(value == ticket.Priority ? "selected" : null)">@value</option>
+                                    }
+                                </select>
+                                <button class="mini-btn btn-prio" type="submit">@(ticket.NeedsReview ? "Confirm / change" : "Save priority")</button>
+                            </form>
+
+                            @{
+                                var canMarkInvalid = ticket.Status != appdevPUPSCOUT.Models.TicketStatus.Closed
+                                    && ticket.Status != appdevPUPSCOUT.Models.TicketStatus.InvalidSpam
+                                    && ticket.ReporterId != adminUserId;
+                            }
+                            @if (canMarkInvalid)
+                            {
+                                <form asp-action="MarkInvalid" method="post" class="ticket-action-form">
+                                    <input type="hidden" name="id" value="@ticket.Id" />
+                                    <label for="invalid-reason-@ticket.Id">Report as invalid</label>
+                                    <input id="invalid-reason-@ticket.Id" type="text" name="reason" class="mini-input" placeholder="Reason (required)" required />
+                                    <button class="mini-btn btn-spam" type="submit">Invalid / spam</button>
+                                </form>
+                            }
+                        </div>
+                    </section>
+                }
+            </article>
+        }
+    </div>
+
+    @if (totalPages > 1)
+    {
+        <div class="pagination-row">
+            <span>Page @(page) of @totalPages</span>
+            <div class="page-btns">
+                @for (int i = 1; i <= totalPages; i++)
+                {
+                    <a class="page-btn @(i == page ? "active" : "")" asp-action="Tickets"
                        asp-route-page="@i"
                        asp-route-status="@status"
                        asp-route-priority="@priority"
@@ -210,9 +292,10 @@
                        asp-route-needsAssignment="@(needsAssignment?.ToString().ToLowerInvariant())"
                        asp-route-from="@(from?.ToString("yyyy-MM-dd"))"
                        asp-route-to="@(to?.ToString("yyyy-MM-dd"))"
-                       asp-route-search="@search">@i</a>
-                </li>
-            }
-        </ul>
-    </nav>
-}
+                       asp-route-search="@search"
+                       asp-route-sort="@sort">@i</a>
+                }
+            </div>
+        </div>
+    }
+</div>

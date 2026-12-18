@@ -6,7 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult ResolutionWorkload()
         {
-            return View("~/Views/Admin/ResolutionWorkload/ResolutionWorkload.cshtml");
+            return RedirectToAction("Resolution", "Admin");
         }
     }
 }

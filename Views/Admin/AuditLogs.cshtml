@@ -1,6 +1,7 @@
 @model List<appdevPUPSCOUT.Models.AuditLog>
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Audit Logs";
     int page = ViewBag.Page;
     int totalPages = ViewBag.TotalPages;
@@ -12,81 +13,103 @@
     var actions = ViewBag.Actions as List<string> ?? new List<string>();
 }
 
-<h1>Audit Logs</h1>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/audit-logs.css" asp-append-version="true" />
+}
 
-<form method="get" asp-action="AuditLogs" class="row g-2 mb-3">
-    <div class="col-md-3">
-        <select name="userId" class="form-select">
+    <div class="head-row">
+        <h1>Audit Logs</h1>
+        <p>System-wide activity trail across ticket updates, assignments, and account actions.</p>
+    </div>
+
+    <form method="get" asp-action="AuditLogs" class="filter-bar">
+      <div class="filter-controls">
+        <div class="select-field">
+          <label for="userId">User</label>
+          <select id="userId" name="userId" class="dd-trigger">
             <option value="">All users</option>
             @foreach (var u in users)
             {
                 <option value="@u.Id" selected="@(userId == u.Id ? "selected" : null)">@u.Email</option>
             }
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select name="action" class="form-select">
+          </select>
+        </div>
+        <div class="select-field">
+          <label for="action">Action</label>
+          <select id="action" name="action" class="dd-trigger">
             <option value="">All actions</option>
             @foreach (var a in actions)
             {
                 <option value="@a" selected="@(action == a ? "selected" : null)">@a</option>
             }
-        </select>
-    </div>
-    <div class="col-md-2">
-        <input type="date" name="from" value="@(from?.ToString("yyyy-MM-dd"))" class="form-control" />
-    </div>
-    <div class="col-md-2">
-        <input type="date" name="to" value="@(to?.ToString("yyyy-MM-dd"))" class="form-control" />
-    </div>
-    <div class="col-md-2 d-flex align-items-end">
-        <button class="btn btn-primary" type="submit">Filter</button>
-    </div>
-</form>
+          </select>
+        </div>
+        <div class="date-field">
+          <label for="from">Start date</label>
+          <input id="from" type="date" name="from" value="@(from?.ToString("yyyy-MM-dd"))" />
+        </div>
+        <div class="date-field">
+          <label for="to">End date</label>
+          <input id="to" type="date" name="to" value="@(to?.ToString("yyyy-MM-dd"))" />
+        </div>
+        <div class="btn-group">
+          <button class="btn-primary" type="submit">Filter</button>
+          <a class="btn-secondary" asp-action="AuditLogs">Reset</a>
+        </div>
+      </div>
+      <span class="count-badge">Showing <strong>@ViewBag.Total</strong> log entries</span>
+    </form>
 
-<table class="table table-sm">
-    <thead>
-        <tr>
-            <th>Id</th>
-            <th>When</th>
-            <th>Actor</th>
-            <th>Action</th>
-            <th>Ticket</th>
-            <th>Target</th>
-            <th>Details</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var log in Model)
-        {
+    <div class="card-box">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Id</th>
+              <th>When</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>Ticket</th>
+              <th>Target</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="7" class="empty-state">No audit log records found.</td></tr>
+            }
+            @foreach (var log in Model)
+            {
             <tr>
                 <td>@log.Id</td>
                 <td>@log.CreatedAt.ToString("u")</td>
                 <td>@(log.AdminName ?? log.ActorId ?? log.AdminId)</td>
-                <td>@log.Action</td>
+                <td><span class="act-tag">@log.Action</span></td>
                 <td>@(log.TicketId.HasValue ? log.TicketId.ToString() : "")</td>
                 <td>@(log.TargetUserEmail ?? log.TargetUserId)</td>
                 <td>@(log.Details ?? log.Reason)</td>
             </tr>
-        }
-    </tbody>
-</table>
+            }
+          </tbody>
+        </table>
+      </div>
 
-@if (totalPages > 1)
-{
-    <nav>
-        <ul class="pagination">
+      @if (totalPages > 1)
+      {
+        <div class="pagination-row">
+          <span>Page @(page) of @totalPages</span>
+          <div class="page-btns">
             @for (int i = 1; i <= totalPages; i++)
             {
-                <li class="page-item @(i == page ? "active" : "")">
-                    <a class="page-link" asp-action="AuditLogs"
+                <a class="page-btn @(i == page ? "active" : "")" asp-action="AuditLogs"
                        asp-route-page="@i"
                        asp-route-userId="@userId"
-                       asp-route-actionType="@action"
+                       asp-route-action="@action"
                        asp-route-from="@(from?.ToString("yyyy-MM-dd"))"
                        asp-route-to="@(to?.ToString("yyyy-MM-dd"))">@i</a>
-                </li>
             }
-        </ul>
-    </nav>
-}
+          </div>
+        </div>
+      }
+    </div>

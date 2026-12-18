@@ -1,121 +1,183 @@
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Resolution and Workload";
     var from = (DateTime)ViewBag.From;
     var to = (DateTime)ViewBag.To;
     var cspNonce = Context.Items["CspNonce"] as string;
+    var categoryRows = (IEnumerable<dynamic>)ViewBag.CategoryRows;
+    var workloadRows = (IEnumerable<dynamic>)ViewBag.WorkloadRows;
+    var sourceLabels = (List<string>)ViewBag.SourceLabels;
+    var sourceCounts = (List<int>)ViewBag.SourceCounts;
+    var sourcePercents = (List<double>)ViewBag.SourcePercents;
 }
 
-<h1>Resolution time and staff workload</h1>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/resolution-workload.css" asp-append-version="true" />
+}
 
-<form method="get" asp-action="Resolution" class="mb-3 d-flex gap-2 flex-wrap">
-    <label class="form-label mb-0 align-self-center">From</label>
-    <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control" style="max-width:180px;" />
-    <label class="form-label mb-0 align-self-center">To</label>
-    <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control" style="max-width:180px;" />
-    <button class="btn btn-primary">Apply</button>
-</form>
+<div class="top-head">
+    <div class="head-info">
+        <h1>Resolution time and staff workload</h1>
+        <p>Turnaround metrics, category completion averages, staff load, and report sources.</p>
+    </div>
+    <form class="filter-controls" method="get" asp-action="Resolution">
+        <label for="from">From</label>
+        <input id="from" type="date" name="from" value="@from.ToString("yyyy-MM-dd")" />
+        <label for="to">To</label>
+        <input id="to" type="date" name="to" value="@to.ToString("yyyy-MM-dd")" />
+        <button type="submit" class="btn-primary">Apply</button>
+        <a asp-action="Resolution" class="btn-secondary">Reset</a>
+    </form>
+</div>
 
-<h2>Resolution time</h2>
-<p>Time to completion (Created to when staff marked work done) is the main measure. Auto-closed tickets include verification wait time in time to closed.</p>
-<table class="table table-sm">
-    <thead>
-        <tr><th>Measure</th><th>Average hours</th><th>Tickets</th></tr>
-    </thead>
-    <tbody>
-        <tr>
-            <td>Time to completion</td>
-            <td>@(ViewBag.CompletionAvg is null ? "N/A" : ((double)ViewBag.CompletionAvg).ToString("F1"))</td>
-            <td>@ViewBag.CompletionCount</td>
-        </tr>
-        <tr>
-            <td>Time to closed</td>
-            <td>@(ViewBag.ClosedAvg is null ? "N/A" : ((double)ViewBag.ClosedAvg).ToString("F1"))</td>
-            <td>@ViewBag.ClosedCount</td>
-        </tr>
-    </tbody>
-</table>
+<div class="main-grid">
+    <section class="card-box">
+        <h2 class="sec-title">Resolution time</h2>
+        <p class="sec-sub">Time to completion measures report creation to staff completion. Time to closed includes verification wait where applicable.</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Measure</th><th class="num">Average hours</th><th class="num">Tickets</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <td>Time to completion</td>
+                        <td class="num">@(ViewBag.CompletionAvg is null ? "N/A" : ((double)ViewBag.CompletionAvg).ToString("F1"))</td>
+                        <td class="num">@ViewBag.CompletionCount</td>
+                    </tr>
+                    <tr>
+                        <td>Time to closed</td>
+                        <td class="num">@(ViewBag.ClosedAvg is null ? "N/A" : ((double)ViewBag.ClosedAvg).ToString("F1"))</td>
+                        <td class="num">@ViewBag.ClosedCount</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
-<h3>By category</h3>
-<table class="table table-sm">
-    <thead>
-        <tr><th>Category</th><th>Total</th><th>Completed</th><th>Avg completion hours</th><th>Closed</th><th>Avg closed hours</th></tr>
-    </thead>
-    <tbody>
-        @foreach (var row in (IEnumerable<dynamic>)ViewBag.CategoryRows)
-        {
-            <tr>
-                <td>@row.Category</td>
-                <td>@row.Total</td>
-                <td>@row.CompletionCount</td>
-                <td>@(row.CompletionAvg is null ? "N/A" : ((double)row.CompletionAvg).ToString("F1"))</td>
-                <td>@row.ClosedCount</td>
-                <td>@(row.ClosedAvg is null ? "N/A" : ((double)row.ClosedAvg).ToString("F1"))</td>
-            </tr>
-        }
-    </tbody>
-</table>
+        <h3 class="sub-label">By category</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th class="num">Total</th>
+                        <th class="num">Completed</th>
+                        <th class="num">Avg completion hrs</th>
+                        <th class="num">Closed</th>
+                        <th class="num">Avg closed hrs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!categoryRows.Any())
+                    {
+                        <tr><td colspan="6" class="empty-cell">No category records for this date range.</td></tr>
+                    }
+                    @foreach (var row in categoryRows)
+                    {
+                        <tr>
+                            <td>@row.Category</td>
+                            <td class="num">@row.Total</td>
+                            <td class="num">@row.CompletionCount</td>
+                            <td class="num">@(row.CompletionAvg is null ? "N/A" : ((double)row.CompletionAvg).ToString("F1"))</td>
+                            <td class="num">@row.ClosedCount</td>
+                            <td class="num">@(row.ClosedAvg is null ? "N/A" : ((double)row.ClosedAvg).ToString("F1"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="chart-box">
+            <div class="bar-wrap"><canvas id="categoryChart" aria-label="Average completion hours by category"></canvas></div>
+        </div>
+    </section>
 
-<canvas id="categoryChart" height="120"></canvas>
+    <div class="right-stack">
+        <section class="card-box">
+            <h2 class="sec-title">Staff workload</h2>
+            <p class="sec-sub">Open and closed tickets per assigned personnel in this date range.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Staff</th><th>Role</th><th class="num">Open</th><th class="num">Closed</th></tr></thead>
+                    <tbody>
+                        @if (!workloadRows.Any())
+                        {
+                            <tr><td colspan="4" class="empty-cell">No staff workload records.</td></tr>
+                        }
+                        @foreach (var row in workloadRows)
+                        {
+                            <tr>
+                                <td>@row.Email</td>
+                                <td>@row.Role</td>
+                                <td class="num">@row.Open</td>
+                                <td class="num">@row.Closed</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
-<h2>Staff workload</h2>
-<table class="table table-sm">
-    <thead>
-        <tr><th>Staff</th><th>Role</th><th>Open tickets</th><th>Closed tickets</th></tr>
-    </thead>
-    <tbody>
-        @foreach (var row in (IEnumerable<dynamic>)ViewBag.WorkloadRows)
-        {
-            <tr>
-                <td>@row.Email</td>
-                <td>@row.Role</td>
-                <td>@row.Open</td>
-                <td>@row.Closed</td>
-            </tr>
-        }
-    </tbody>
-</table>
+        <section class="card-box">
+            <h2 class="sec-title">Report source</h2>
+            <p class="sec-sub">Breakdown of how tickets were submitted.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Source</th><th class="num">Count</th><th class="num">Percent</th></tr></thead>
+                    <tbody>
+                        @if (sourceLabels.Count == 0)
+                        {
+                            <tr><td colspan="3" class="empty-cell">No report source records.</td></tr>
+                        }
+                        @for (int i = 0; i < sourceLabels.Count; i++)
+                        {
+                            <tr>
+                                <td>@sourceLabels[i]</td>
+                                <td class="num">@sourceCounts[i]</td>
+                                <td class="num">@sourcePercents[i].ToString("F1")%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="total-pill">Total: @ViewBag.TotalSource</div>
+            <div class="pie-box"><div class="pie-wrap"><canvas id="sourceChart" aria-label="Tickets by report source"></canvas></div></div>
+        </section>
+    </div>
+</div>
 
-<h2>Report source</h2>
-<table class="table table-sm">
-    <thead>
-        <tr><th>Source</th><th>Count</th><th>Percent</th></tr>
-    </thead>
-    <tbody>
-        @for (int i = 0; i < ((List<string>)ViewBag.SourceLabels).Count; i++)
-        {
-            <tr>
-                <td>@(((List<string>)ViewBag.SourceLabels)[i])</td>
-                <td>@(((List<int>)ViewBag.SourceCounts)[i])</td>
-                <td>@(((List<double>)ViewBag.SourcePercents)[i].ToString("F1"))%</td>
-            </tr>
-        }
-    </tbody>
-</table>
-<p>Total: @ViewBag.TotalSource</p>
+<div id="resolutionChartData"
+     data-category-labels="@System.Text.Json.JsonSerializer.Serialize((List<string>)ViewBag.CategoryLabels)"
+     data-category-avgs="@System.Text.Json.JsonSerializer.Serialize((List<double?>)ViewBag.CategoryCompletionAvgs)"
+     data-source-labels="@System.Text.Json.JsonSerializer.Serialize(sourceLabels)"
+     data-source-counts="@System.Text.Json.JsonSerializer.Serialize(sourceCounts)"
+     hidden></div>
 
-<canvas id="sourceChart" height="120"></canvas>
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script nonce="@cspNonce">
+        (function () {
+            const data = document.getElementById("resolutionChartData");
+            if (!data || typeof Chart === "undefined") return;
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script nonce="@cspNonce">
-    const categoryLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.CategoryLabels));
-    const categoryAvgs = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.CategoryCompletionAvgs));
-    const categoryCtx = document.getElementById('categoryChart');
-    if (categoryCtx) {
-        new Chart(categoryCtx, {
-            type: 'bar',
-            data: { labels: categoryLabels, datasets: [{ label: 'Avg completion hours', data: categoryAvgs }] },
-            options: { responsive: true }
-        });
-    }
+            const categoryLabels = JSON.parse(data.dataset.categoryLabels);
+            const categoryAvgs = JSON.parse(data.dataset.categoryAvgs);
+            const sourceLabels = JSON.parse(data.dataset.sourceLabels);
+            const sourceCounts = JSON.parse(data.dataset.sourceCounts);
+            const categoryCanvas = document.getElementById("categoryChart");
+            const sourceCanvas = document.getElementById("sourceChart");
 
-    const sourceLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.SourceLabels));
-    const sourceCounts = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.SourceCounts));
-    const sourceCtx = document.getElementById('sourceChart');
-    if (sourceCtx) {
-        new Chart(sourceCtx, {
-            type: 'pie',
-            data: { labels: sourceLabels, datasets: [{ data: sourceCounts }] },
-            options: { responsive: true }
-        });
-    }
-</script>
+            if (categoryCanvas) {
+                new Chart(categoryCanvas, {
+                    type: "bar",
+                    data: { labels: categoryLabels, datasets: [{ label: "Avg completion hours", data: categoryAvgs }] },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+            if (sourceCanvas) {
+                new Chart(sourceCanvas, {
+                    type: "pie",
+                    data: { labels: sourceLabels, datasets: [{ data: sourceCounts }] },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+            }
+        })();
+    </script>
+}

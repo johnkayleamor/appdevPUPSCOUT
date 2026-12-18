@@ -209,9 +209,22 @@ body {
 }
 
 .notif-link {
+  position: relative;
   color: var(--text-muted);
   display: flex;
   align-items: center;
+}
+
+.notification-unread-dot {
+  position: absolute;
+  display: block;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #FFFFFF;
+  border-radius: 50%;
+  background: #DC2626;
 }
 
 .logout-button {

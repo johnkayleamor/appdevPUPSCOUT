@@ -11,7 +11,7 @@
 .loc {
     max-width: 1180px;
     margin: 0 auto;
-    padding: 32px 16px 48px;
+    padding: 12px 0 24px;
     font-family: var(--loc-font);
     color: var(--loc-text);
 }
@@ -145,6 +145,69 @@
 .loc-btn-soft-danger {
     background: var(--loc-primary-soft);
     color: var(--loc-primary);
+}
+
+.loc-toast-error {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.loc-table-wrap {
+    margin-top: 14px;
+    overflow-x: auto;
+    border: 1px solid var(--loc-border);
+    border-radius: 9px;
+}
+
+.loc-table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+}
+
+.loc-table th,
+.loc-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f0f0f2;
+    text-align: left;
+    vertical-align: middle;
+    font-size: 12px;
+}
+
+.loc-table th {
+    background: #fafafa;
+    color: var(--loc-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.loc-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.loc-table .loc-inline-form {
+    min-width: 430px;
+}
+
+.loc-empty {
+    padding: 18px !important;
+    color: var(--loc-muted);
+    text-align: center !important;
+}
+
+.loc-btn-ghost,
+.loc-btn-soft-danger {
+    border: 1px solid var(--loc-border);
+}
+
+.loc-btn-ghost {
+    height: 40px;
+}
+
+.loc-btn-soft-danger {
+    height: 34px;
 }
 
 @media (max-width: 768px) {

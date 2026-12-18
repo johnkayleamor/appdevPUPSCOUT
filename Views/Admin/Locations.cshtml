@@ -1,5 +1,5 @@
-@model object
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Locations";
     var buildings = (List<appdevPUPSCOUT.Models.Building>)ViewBag.Buildings;
     var floors = (List<appdevPUPSCOUT.Models.Floor>)ViewBag.Floors;
@@ -7,185 +7,221 @@
     var equipment = (List<appdevPUPSCOUT.Models.Equipment>)ViewBag.Equipment;
 }
 
-<h1>Locations</h1>
-
-@if (TempData["Error"] is string err)
-{
-    <div class="alert alert-danger">@err</div>
-}
-@if (TempData["Message"] is string msg)
-{
-    <div class="alert alert-success">@msg</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/locations.css" asp-append-version="true" />
 }
 
-<h2>Buildings</h2>
-<form asp-action="CreateBuilding" method="post" class="mb-3 d-flex gap-2">
-    <input name="name" class="form-control" placeholder="Building name" />
-    <button class="btn btn-primary">Add</button>
-</form>
-<table class="table table-sm">
-    <thead><tr><th>Name</th><th>Actions</th></tr></thead>
-    <tbody>
-    @foreach (var b in buildings)
-    {
-        <tr>
-            <td>
-                <form asp-action="EditBuilding" method="post" class="d-flex gap-2">
-                    <input type="hidden" name="id" value="@b.Id" />
-                    <input name="name" value="@b.Name" class="form-control form-control-sm" />
-                    <button class="btn btn-sm btn-secondary">Save</button>
-                </form>
-            </td>
-            <td>
-                <form asp-action="DeleteBuilding" method="post">
-                    <input type="hidden" name="id" value="@b.Id" />
-                    <button class="btn btn-sm btn-danger">Delete</button>
-                </form>
-            </td>
-        </tr>
-    }
-    </tbody>
-</table>
-
-<h2>Floors</h2>
-<form asp-action="CreateFloor" method="post" class="mb-3 d-flex gap-2">
-    <input name="name" class="form-control" placeholder="Floor name" />
-    <select name="buildingId" class="form-select">
-        <option value="0">Building</option>
-        @foreach (var b in buildings)
-        {
-            <option value="@b.Id">@b.Name</option>
-        }
-    </select>
-    <button class="btn btn-primary">Add</button>
-</form>
-<table class="table table-sm">
-    <thead><tr><th>Name</th><th>Building</th><th>Actions</th></tr></thead>
-    <tbody>
-    @foreach (var f in floors)
-    {
-        <tr>
-            <td>
-                <form asp-action="EditFloor" method="post" class="d-flex gap-2">
-                    <input type="hidden" name="id" value="@f.Id" />
-                    <input name="name" value="@f.Name" class="form-control form-control-sm" />
-                    <select name="buildingId" class="form-select form-select-sm">
-                        @foreach (var b in buildings)
-                        {
-                            <option value="@b.Id" selected="@(b.Id == f.BuildingId ? "selected" : null)">@b.Name</option>
-                        }
-                    </select>
-                    <button class="btn btn-sm btn-secondary">Save</button>
-                </form>
-            </td>
-            <td>@f.Building?.Name</td>
-            <td>
-                <form asp-action="DeleteFloor" method="post">
-                    <input type="hidden" name="id" value="@f.Id" />
-                    <button class="btn btn-sm btn-danger">Delete</button>
-                </form>
-            </td>
-        </tr>
-    }
-    </tbody>
-</table>
-
-<h2>Rooms</h2>
-<form asp-action="CreateRoom" method="post" class="mb-3 d-flex gap-2">
-    <input name="name" class="form-control" placeholder="Room name" />
-    <select name="floorId" class="form-select">
-        <option value="0">Floor</option>
-        @foreach (var f in floors)
-        {
-            <option value="@f.Id">@f.Building?.Name - @f.Name</option>
-        }
-    </select>
-    <div class="form-check">
-        <input type="checkbox" name="isActive" value="true" class="form-check-input" checked />
-        <label class="form-check-label">Active</label>
+<div class="loc">
+    <div class="loc-header">
+        <h1>Locations</h1>
+        <p>Manage campus buildings, floors, rooms, and the equipment available for reports.</p>
     </div>
-    <button class="btn btn-primary">Add</button>
-</form>
-<table class="table table-sm">
-    <thead><tr><th>Name</th><th>Floor</th><th>Active</th><th>Actions</th></tr></thead>
-    <tbody>
-    @foreach (var r in rooms)
-    {
-        <tr>
-            <td>
-                <form asp-action="EditRoom" method="post" class="d-flex gap-2">
-                    <input type="hidden" name="id" value="@r.Id" />
-                    <input name="name" value="@r.Name" class="form-control form-control-sm" />
-                    <select name="floorId" class="form-select form-select-sm">
-                        @foreach (var f in floors)
-                        {
-                            <option value="@f.Id" selected="@(f.Id == r.FloorId ? "selected" : null)">@f.Building?.Name - @f.Name</option>
-                        }
-                    </select>
-                    <input type="checkbox" name="isActive" value="true" class="form-check-input" checked="@r.IsActive" />
-                    <button class="btn btn-sm btn-secondary">Save</button>
-                </form>
-            </td>
-            <td>@r.Floor?.Building?.Name - @r.Floor?.Name</td>
-            <td>@(r.IsActive ? "Yes" : "No")</td>
-            <td>
-                <form asp-action="DeleteRoom" method="post">
-                    <input type="hidden" name="id" value="@r.Id" />
-                    <button class="btn btn-sm btn-danger">Delete</button>
-                </form>
-            </td>
-        </tr>
-    }
-    </tbody>
-</table>
 
-<h2>Equipment</h2>
-<form asp-action="CreateEquipment" method="post" class="mb-3 d-flex gap-2">
-    <input name="name" class="form-control" placeholder="Equipment name" />
-    <select name="roomId" class="form-select">
-        <option value="0">Room</option>
-        @foreach (var r in rooms)
-        {
-            <option value="@r.Id">@r.Floor?.Building?.Name - @r.Floor?.Name - @r.Name</option>
-        }
-    </select>
-    <div class="form-check">
-        <input type="checkbox" name="isSafetyHazard" value="true" class="form-check-input" />
-        <label class="form-check-label">Safety hazard</label>
-    </div>
-    <button class="btn btn-primary">Add</button>
-</form>
-<table class="table table-sm">
-    <thead><tr><th>Name</th><th>Room</th><th>Actions</th></tr></thead>
-    <tbody>
-    @foreach (var e in equipment)
+    @if (TempData["Error"] is string err)
     {
-        <tr>
-            <td>
-                <form asp-action="EditEquipment" method="post" class="d-flex gap-2">
-                    <input type="hidden" name="id" value="@e.Id" />
-                    <input name="name" value="@e.Name" class="form-control form-control-sm" />
-                    <select name="roomId" class="form-select form-select-sm">
-                        @foreach (var r in rooms)
-                        {
-                            <option value="@r.Id" selected="@(r.Id == e.RoomId ? "selected" : null)">@r.Floor?.Building?.Name - @r.Floor?.Name - @r.Name</option>
-                        }
-                    </select>
-                    <div class="form-check">
-                        <input type="checkbox" name="isSafetyHazard" value="true" class="form-check-input" checked="@e.IsSafetyHazard" />
-                        <label class="form-check-label">Safety hazard</label>
-                    </div>
-                    <button class="btn btn-sm btn-secondary">Save</button>
-                </form>
-            </td>
-            <td>@e.Room?.Floor?.Building?.Name - @e.Room?.Floor?.Name - @e.Room?.Name</td>
-            <td>
-                <form asp-action="DeleteEquipment" method="post">
-                    <input type="hidden" name="id" value="@e.Id" />
-                    <button class="btn btn-sm btn-danger">Delete</button>
-                </form>
-            </td>
-        </tr>
+        <div class="loc-toast loc-toast-error" role="alert">@err</div>
     }
-    </tbody>
-</table>
+    @if (TempData["Message"] is string msg)
+    {
+        <div class="loc-toast" role="status">@msg</div>
+    }
+
+    <section class="loc-card">
+        <h2>Buildings</h2>
+        <p class="loc-sub">Add and update campus buildings.</p>
+        <form asp-action="CreateBuilding" method="post" class="loc-add-row">
+            <input name="name" class="loc-input loc-flex-1" placeholder="Building name" required />
+            <button type="submit" class="loc-btn loc-btn-primary">Add building</button>
+        </form>
+        <div class="loc-table-wrap">
+            <table class="loc-table">
+                <thead><tr><th>Building</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @if (buildings.Count == 0)
+                    {
+                        <tr><td colspan="2" class="loc-empty">No buildings yet.</td></tr>
+                    }
+                    @foreach (var building in buildings)
+                    {
+                        <tr>
+                            <td>
+                                <form asp-action="EditBuilding" method="post" class="loc-inline-form">
+                                    <input type="hidden" name="id" value="@building.Id" />
+                                    <input name="name" value="@building.Name" class="loc-input loc-flex-1" required aria-label="Building name" />
+                                    <button type="submit" class="loc-btn loc-btn-ghost">Save</button>
+                                </form>
+                            </td>
+                            <td>
+                                <form asp-action="DeleteBuilding" method="post">
+                                    <input type="hidden" name="id" value="@building.Id" />
+                                    <button type="submit" class="loc-btn loc-btn-soft-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="loc-card">
+        <h2>Floors</h2>
+        <p class="loc-sub">Organize floors within each building.</p>
+        <form asp-action="CreateFloor" method="post" class="loc-add-row">
+            <input name="name" class="loc-input loc-flex-1" placeholder="Floor name" required />
+            <select name="buildingId" class="loc-select loc-flex-1" required>
+                <option value="">Select building</option>
+                @foreach (var building in buildings)
+                {
+                    <option value="@building.Id">@building.Name</option>
+                }
+            </select>
+            <button type="submit" class="loc-btn loc-btn-primary">Add floor</button>
+        </form>
+        <div class="loc-table-wrap">
+            <table class="loc-table">
+                <thead><tr><th>Floor</th><th>Building</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @if (floors.Count == 0)
+                    {
+                        <tr><td colspan="3" class="loc-empty">No floors yet.</td></tr>
+                    }
+                    @foreach (var floor in floors)
+                    {
+                        <tr>
+                            <td>
+                                <form asp-action="EditFloor" method="post" class="loc-inline-form">
+                                    <input type="hidden" name="id" value="@floor.Id" />
+                                    <input name="name" value="@floor.Name" class="loc-input loc-flex-1" required aria-label="Floor name" />
+                                    <select name="buildingId" class="loc-select loc-flex-1" aria-label="Building">
+                                        @foreach (var building in buildings)
+                                        {
+                                            <option value="@building.Id" selected="@(building.Id == floor.BuildingId ? "selected" : null)">@building.Name</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="loc-btn loc-btn-ghost">Save</button>
+                                </form>
+                            </td>
+                            <td>@floor.Building?.Name</td>
+                            <td>
+                                <form asp-action="DeleteFloor" method="post">
+                                    <input type="hidden" name="id" value="@floor.Id" />
+                                    <button type="submit" class="loc-btn loc-btn-soft-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="loc-card">
+        <h2>Rooms</h2>
+        <p class="loc-sub">Manage rooms and whether they are available for reports.</p>
+        <form asp-action="CreateRoom" method="post" class="loc-add-row">
+            <input name="name" class="loc-input loc-flex-1" placeholder="Room name" required />
+            <select name="floorId" class="loc-select loc-flex-1" required>
+                <option value="">Select floor</option>
+                @foreach (var floor in floors)
+                {
+                    <option value="@floor.Id">@floor.Building?.Name - @floor.Name</option>
+                }
+            </select>
+            <label class="loc-check"><input type="checkbox" name="isActive" value="true" checked /> Active</label>
+            <button type="submit" class="loc-btn loc-btn-primary">Add room</button>
+        </form>
+        <div class="loc-table-wrap">
+            <table class="loc-table">
+                <thead><tr><th>Room</th><th>Floor</th><th>Availability</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @if (rooms.Count == 0)
+                    {
+                        <tr><td colspan="4" class="loc-empty">No rooms yet.</td></tr>
+                    }
+                    @foreach (var room in rooms)
+                    {
+                        <tr>
+                            <td>
+                                <form asp-action="EditRoom" method="post" class="loc-inline-form">
+                                    <input type="hidden" name="id" value="@room.Id" />
+                                    <input name="name" value="@room.Name" class="loc-input loc-flex-1" required aria-label="Room name" />
+                                    <select name="floorId" class="loc-select loc-flex-1" aria-label="Floor">
+                                        @foreach (var floor in floors)
+                                        {
+                                            <option value="@floor.Id" selected="@(floor.Id == room.FloorId ? "selected" : null)">@floor.Building?.Name - @floor.Name</option>
+                                        }
+                                    </select>
+                                    <label class="loc-check"><input type="checkbox" name="isActive" value="true" checked="@room.IsActive" /> Active</label>
+                                    <button type="submit" class="loc-btn loc-btn-ghost">Save</button>
+                                </form>
+                            </td>
+                            <td>@room.Floor?.Building?.Name - @room.Floor?.Name</td>
+                            <td>@(room.IsActive ? "Active" : "Inactive")</td>
+                            <td>
+                                <form asp-action="DeleteRoom" method="post">
+                                    <input type="hidden" name="id" value="@room.Id" />
+                                    <button type="submit" class="loc-btn loc-btn-soft-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="loc-card">
+        <h2>Equipment</h2>
+        <p class="loc-sub">Assign reportable equipment to a room and mark safety hazards.</p>
+        <form asp-action="CreateEquipment" method="post" class="loc-add-row">
+            <input name="name" class="loc-input loc-flex-1" placeholder="Equipment name" required />
+            <select name="roomId" class="loc-select loc-flex-1" required>
+                <option value="">Select room</option>
+                @foreach (var room in rooms)
+                {
+                    <option value="@room.Id">@room.Floor?.Building?.Name - @room.Floor?.Name - @room.Name</option>
+                }
+            </select>
+            <label class="loc-check"><input type="checkbox" name="isSafetyHazard" value="true" /> Safety hazard</label>
+            <button type="submit" class="loc-btn loc-btn-primary">Add equipment</button>
+        </form>
+        <div class="loc-table-wrap">
+            <table class="loc-table">
+                <thead><tr><th>Equipment</th><th>Room</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @if (equipment.Count == 0)
+                    {
+                        <tr><td colspan="3" class="loc-empty">No equipment yet.</td></tr>
+                    }
+                    @foreach (var item in equipment)
+                    {
+                        <tr>
+                            <td>
+                                <form asp-action="EditEquipment" method="post" class="loc-inline-form">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input name="name" value="@item.Name" class="loc-input loc-flex-1" required aria-label="Equipment name" />
+                                    <select name="roomId" class="loc-select loc-flex-1" aria-label="Room">
+                                        @foreach (var room in rooms)
+                                        {
+                                            <option value="@room.Id" selected="@(room.Id == item.RoomId ? "selected" : null)">@room.Floor?.Building?.Name - @room.Floor?.Name - @room.Name</option>
+                                        }
+                                    </select>
+                                    <label class="loc-check"><input type="checkbox" name="isSafetyHazard" value="true" checked="@item.IsSafetyHazard" /> Hazard</label>
+                                    <button type="submit" class="loc-btn loc-btn-ghost">Save</button>
+                                </form>
+                            </td>
+                            <td>@item.Room?.Floor?.Building?.Name - @item.Room?.Floor?.Name - @item.Room?.Name</td>
+                            <td>
+                                <form asp-action="DeleteEquipment" method="post">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="loc-btn loc-btn-soft-danger">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>

@@ -1,4 +1,15 @@
-<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleDrawer()"></div>
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    string NavClass(string targetController, string targetAction) =>
+        string.Equals(controller, targetController, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(action, targetAction, StringComparison.OrdinalIgnoreCase)
+            ? "nav-item active"
+            : "nav-item";
+}
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" data-drawer-close></div>
 
 <aside class="sidebar" id="sidebarDrawer">
   <div>
@@ -10,24 +21,24 @@
           <span>Campus Utility Tracker</span>
         </div>
       </div>
-      <button type="button" class="close-drawer-btn" onclick="toggleDrawer()" aria-label="Close menu">&times;</button>
+      <button type="button" class="close-drawer-btn" data-drawer-close aria-label="Close menu">&times;</button>
     </div>
 
     <nav class="nav-list">
-      <a asp-area="" asp-controller="AdminHome" asp-action="Home" class="nav-item">Home</a>
-      <a asp-area="" asp-controller="AdminPrivacy" asp-action="Privacy" class="nav-item">Privacy</a>
-      <a asp-area="" asp-controller="Dashboard" asp-action="Dashboard" class="nav-item">Dashboard</a>
-      <a asp-area="" asp-controller="Report" asp-action="Index" class="nav-item">Submit Report</a>
-      <a asp-area="" asp-controller="Floor" asp-action="index" class="nav-item">Floor Map</a>
-      <a asp-area="" asp-controller="MyReport" asp-action="MyReport" class="nav-item">My Reports</a>
-      <a asp-area="" asp-controller="MyAssigned" asp-action="MyAssigned" class="nav-item">My Assigned</a>
-      <a asp-area="" asp-controller="MostReported" asp-action="MostReported" class="nav-item">Most Reported</a>
-      <a asp-area="" asp-controller="Admin" asp-action="Tickets" class="nav-item">All Tickets</a>
-      <a asp-area="" asp-controller="UserManagement" asp-action="UserManagement" class="nav-item">User Management</a>
-      <a asp-area="" asp-controller="Locations" asp-action="Locations" class="nav-item">Locations</a>
-      <a asp-area="" asp-controller="AuditLogs" asp-action="AuditLogs" class="nav-item">Audit Logs</a>
-      <a asp-area="" asp-controller="ResolutionWorkload" asp-action="ResolutionWorkload" class="nav-item">Resolution &amp; Workload</a>
-      <a asp-area="" asp-controller="Notif" asp-action="Notif" class="nav-item">Notifications</a>
+      <a asp-area="" asp-controller="AdminHome" asp-action="Home" class="@NavClass("AdminHome", "Home")">Home</a>
+      <a asp-area="" asp-controller="AdminPrivacy" asp-action="Privacy" class="@NavClass("AdminPrivacy", "Privacy")">Privacy</a>
+      <a asp-area="" asp-controller="Admin" asp-action="Dashboard" class="@NavClass("Admin", "Dashboard")">Dashboard</a>
+      <a asp-area="" asp-controller="Report" asp-action="Index" class="@NavClass("Report", "Index")">Submit Report</a>
+      <a asp-area="" asp-controller="Floor" asp-action="Index" class="@NavClass("Floor", "Index")">Floor Map</a>
+      <a asp-area="" asp-controller="MyReport" asp-action="MyReport" class="@NavClass("MyReport", "MyReport")">My Reports</a>
+      <a asp-area="" asp-controller="Admin" asp-action="MostReported" class="@NavClass("Admin", "MostReported")">Most Reported</a>
+      <a asp-area="" asp-controller="Admin" asp-action="Tickets" class="@NavClass("Admin", "Tickets")">All Tickets</a>
+      <a asp-area="" asp-controller="Admin" asp-action="Users" class="@NavClass("Admin", "Users")">User Management</a>
+      <a asp-area="" asp-controller="Admin" asp-action="Locations" class="@NavClass("Admin", "Locations")">Locations</a>
+      <a asp-area="" asp-controller="Admin" asp-action="OtherEquipment" class="@NavClass("Admin", "OtherEquipment")">Other Equipment</a>
+      <a asp-area="" asp-controller="Admin" asp-action="AuditLogs" class="@NavClass("Admin", "AuditLogs")">Audit Logs</a>
+      <a asp-area="" asp-controller="Admin" asp-action="Resolution" class="@NavClass("Admin", "Resolution")">Resolution &amp; Workload</a>
+      <a asp-area="" asp-controller="Notif" asp-action="Notif" class="@NavClass("Notif", "Notif")">Notifications</a>
     </nav>
   </div>
 

@@ -15,16 +15,16 @@
 }
 
 .um {
-    max-width: 1180px;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 32px 16px 48px;
+    padding: 28px 16px 48px;
     font-family: var(--um-font);
     color: var(--um-text);
 }
 
 .um-header h1 {
     margin: 0;
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 700;
 }
 
@@ -45,7 +45,95 @@
 }
 
 .um-section {
-    margin-top: 28px;
+    margin-top: 22px;
+}
+
+.um-otp-card {
+    margin-top: 18px;
+    padding: 18px 20px;
+    border: 1px solid var(--um-border);
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.um-otp-form {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.um-otp-form > div {
+    flex: 1.2;
+}
+
+.um-otp-form h2 {
+    margin: 0;
+    font-size: 14px;
+}
+
+.um-otp-form p {
+    margin: 4px 0 0;
+    color: var(--um-muted);
+    font-size: 11px;
+}
+
+.um-toast-error {
+    background: var(--um-inactive-bg);
+    color: var(--um-inactive-text);
+}
+
+.um-inline-note {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--um-warn-bg);
+    color: var(--um-warn-text);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.um-lowered-count {
+    display: block;
+    margin-top: 5px;
+}
+
+.um-invalid-count.is-warning {
+    color: var(--um-inactive-text);
+}
+
+.um-settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.um-capacity-note {
+    color: var(--um-muted);
+    font-size: 11px;
+}
+
+.um-account-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.um-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.um-btn-danger {
+    background: var(--um-inactive-text);
+    color: #ffffff;
+}
+
+.um input:focus,
+.um select:focus {
+    outline: 2px solid rgba(148, 23, 39, .2);
+    border-color: var(--um-primary);
 }
 
 .um-section-head {
@@ -91,15 +179,15 @@
 }
 
 .um-card {
-    padding: 22px 24px;
+    padding: 18px 20px;
     background: #ffffff;
     border: 1px solid var(--um-border);
-    border-radius: 14px;
+    border-radius: 12px;
 }
 
 .um-card-top {
     display: grid;
-    grid-template-columns: 1.8fr 0.9fr 0.9fr;
+    grid-template-columns: minmax(0, 1.8fr) minmax(100px, 0.7fr) minmax(110px, 0.7fr);
     align-items: start;
     gap: 16px;
 }
@@ -176,18 +264,19 @@
 .um-divider {
     border: 0;
     border-top: 1px solid #f0f0f2;
-    margin: 18px 0;
+    margin: 16px 0;
 }
 
 .um-card-bottom {
     display: grid;
-    grid-template-columns: 1fr 1.45fr;
-    gap: 24px;
-    align-items: end;
+    grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.35fr);
+    gap: 28px;
+    align-items: start;
 }
 
 .um-role-form,
-.um-action-form {
+.um-action-form,
+.um-account-action-form {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -213,12 +302,58 @@
 
 .um-select {
     flex: 1;
-    min-width: 170px;
+    min-width: 140px;
 }
 
 .um-input {
     flex: 1.2;
-    min-width: 150px;
+    min-width: 130px;
+}
+
+.um-action-row {
+    display: grid;
+    grid-template-columns: minmax(130px, 1fr) minmax(100px, 0.9fr) auto;
+    gap: 8px;
+    width: 100%;
+}
+
+.um-action-row .um-select,
+.um-action-row .um-input {
+    width: 100%;
+    min-width: 0;
+}
+
+.um-extra-tools {
+    margin-top: 14px;
+    border-top: 1px solid #f0f0f2;
+    padding-top: 10px;
+}
+
+.um-extra-tools summary,
+.um-otp-disclosure summary {
+    color: var(--um-muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.um-personnel-form {
+    margin-top: 12px;
+}
+
+.um-otp-disclosure {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--um-border);
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.um-otp-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
 }
 
 .um-btn {
@@ -247,6 +382,15 @@
     .um-card-bottom {
         grid-template-columns: 1fr;
     }
+
+    .um-otp-form {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .um-action-row {
+        grid-template-columns: minmax(130px, 1fr) minmax(100px, 0.9fr) auto;
+    }
 }
 
 @media (max-width: 600px) {
@@ -255,8 +399,16 @@
         flex-wrap: wrap;
     }
 
+    .um-action-row {
+        display: flex;
+    }
+
     .um-select,
     .um-input {
         flex: 1 1 100%;
+    }
+
+    .um-actions-grid {
+        grid-template-columns: 1fr;
     }
 }

@@ -1,11 +1,21 @@
+@model appdevPUPSCOUT.Models.DashboardViewModel
+
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "PUPSCOUT Admin";
+    var pending = Model.Counts[TicketStatus.Pending];
+    var assigned = Model.Counts[TicketStatus.Assigned];
+    var inProgress = Model.Counts[TicketStatus.InProgress];
+    var pendingVerification = Model.Counts[TicketStatus.PendingVerification];
+    var closed = Model.Counts[TicketStatus.Closed];
+    var invalidSpam = Model.Counts[TicketStatus.InvalidSpam];
+    var totalStatuses = Model.Counts.Values.Sum();
+    var closedPercent = totalStatuses == 0 ? 0 : (int)Math.Round(closed * 100d / totalStatuses);
 }
 
-
-   <link rel="stylesheet" href="~/css/admin/dashboard.css" asp-append-version="true" />
-
+@section Styles {
+  <link rel="stylesheet" href="~/css/admin/dashboard.css" asp-append-version="true" />
+}
 
 <div class="head-row">
   <h1>Welcome back!</h1>
@@ -13,11 +23,11 @@
   <form class="filter-form" method="get">
     <div class="date-field">
       <label for="startDate">Start date</label>
-      <input type="date" id="startDate" name="startDate" />
+      <input type="date" id="startDate" name="startDate" value="@Model.StartDate.ToString("yyyy-MM-dd")" />
     </div>
     <div class="date-field">
       <label for="endDate">End date</label>
-      <input type="date" id="endDate" name="endDate" />
+      <input type="date" id="endDate" name="endDate" value="@Model.EndDate.ToString("yyyy-MM-dd")" />
     </div>
     <button type="submit" class="btn-primary">Apply</button>
   </form>
@@ -26,7 +36,7 @@
 <section class="summary-layout">
   <div class="total-card">
     <span>Total unresolved</span>
-    <strong>0</strong>
+    <strong>@Model.TotalCount</strong>
   </div>
 
   <div class="mini-grid">
@@ -40,7 +50,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@pending</strong>
     </div>
 
     <div class="mini-card">
@@ -53,7 +63,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@assigned</strong>
     </div>
 
     <div class="mini-card">
@@ -65,7 +75,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@inProgress</strong>
     </div>
 
     <div class="mini-card">
@@ -78,7 +88,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@pendingVerification</strong>
     </div>
 
     <div class="mini-card">
@@ -91,7 +101,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@closed</strong>
     </div>
 
     <div class="mini-card">
@@ -104,7 +114,7 @@
           </svg>
         </span>
       </div>
-      <strong>0</strong>
+      <strong>@invalidSpam</strong>
     </div>
   </div>
 </section>
@@ -115,19 +125,25 @@
     <p>Snapshot of ticket statuses</p>
   </div>
   <div class="donut-wrap">
-    <div class="donut">
+    <div class="donut" data-status-donut
+         data-pending="@pending"
+         data-assigned="@assigned"
+         data-in-progress="@inProgress"
+         data-pending-verification="@pendingVerification"
+         data-closed="@closed"
+         data-invalid-spam="@invalidSpam">
       <div class="donut-inner">
-        <strong>0%</strong>
+        <strong>@closedPercent%</strong>
         <span>closed</span>
       </div>
     </div>
     <div class="legend">
-      <div class="legend-item"><span class="dot" style="background:#B45309;"></span> Pending: <strong>0</strong></div>
-      <div class="legend-item"><span class="dot" style="background:#0369A1;"></span> Assigned: <strong>0</strong></div>
-      <div class="legend-item"><span class="dot" style="background:#C2410C;"></span> InProgress: <strong>0</strong></div>
-      <div class="legend-item"><span class="dot" style="background:#6D28D9;"></span> PendingVerification: <strong>0</strong></div>
-      <div class="legend-item"><span class="dot" style="background:#15803D;"></span> Closed: <strong>0</strong></div>
-      <div class="legend-item"><span class="dot" style="background:#7A0000;"></span> InvalidSpam: <strong>0</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#B45309;"></span> Pending: <strong>@pending</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#0369A1;"></span> Assigned: <strong>@assigned</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#C2410C;"></span> InProgress: <strong>@inProgress</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#6D28D9;"></span> PendingVerification: <strong>@pendingVerification</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#15803D;"></span> Closed: <strong>@closed</strong></div>
+      <div class="legend-item"><span class="dot" style="background:#7A0000;"></span> InvalidSpam: <strong>@invalidSpam</strong></div>
     </div>
   </div>
 </div>
@@ -152,11 +168,32 @@
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <td colspan="8" class="empty-state">No records yet.</td>
-        </tr>
+        @if (Model.Tickets.Count == 0)
+        {
+          <tr><td colspan="8" class="empty-state">No reports in this date range.</td></tr>
+        }
+        else
+        {
+          @foreach (var ticket in Model.Tickets)
+          {
+            <tr>
+              <td><a asp-controller="Tickets" asp-action="Details" asp-route-id="@ticket.Id">@ticket.TrackingNumber</a></td>
+              <td>@ticket.Room?.Floor?.Building?.Name - @ticket.Room?.Floor?.Name - @ticket.Room?.Name<br /><small>@EquipmentKey.DisplayName(ticket)</small></td>
+              <td>@ticket.Category</td>
+              <td>@ticket.Priority</td>
+              <td>@ticket.Status</td>
+              <td>@ticket.Reporter?.Email</td>
+              <td>@(ticket.Assignee?.Email ?? "Unassigned")</td>
+              <td>@ticket.CreatedAt.ToString("g")</td>
+            </tr>
+          }
+        }
       </tbody>
     </table>
   </div>
+
+  @section Scripts {
+    <script src="~/js/admin/dashboard.js" asp-append-version="true"></script>
+  }
 </div>
 

@@ -98,7 +98,8 @@ document.addEventListener('DOMContentLoaded', function () {
       hiddenEl.value = next;
       labelEl.textContent = label || defaultLabel;
       render();
-      if (changed && changeHandler) changeHandler(next);
+      if (changed && changeHandler) return changeHandler(next);
+      return Promise.resolve();
     }
 
     function reset() {
@@ -126,6 +127,7 @@ document.addEventListener('DOMContentLoaded', function () {
       setItems: setItems,
       reset: reset,
       select: select,
+      getItems: function () { return items; },
       setOnChange: function (handler) {
         changeHandler = handler;
       }
@@ -261,7 +263,7 @@ document.addEventListener('DOMContentLoaded', function () {
     clearEquipment('');
     if (!roomId) {
       clearEquipment('Select a building, floor, and room to see equipment.');
-      return;
+      return Promise.resolve();
     }
 
     if (equipmentHint) {
@@ -269,7 +271,7 @@ document.addEventListener('DOMContentLoaded', function () {
       equipmentHint.classList.remove('is-hidden');
     }
 
-    getJson(urls.equipment, { roomId: roomId })
+    return getJson(urls.equipment, { roomId: roomId })
       .then(function (data) {
         if (!roomVal || roomVal.value !== roomId) return;
         equipmentItems = Array.isArray(data) ? data : [];
@@ -306,7 +308,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
       }
 
-      getJson(urls.floors, { buildingId: value })
+      return getJson(urls.floors, { buildingId: value })
         .then(function (data) {
           if (!buildingVal || buildingVal.value !== value) return;
           if (floorDropdown) {
@@ -335,7 +337,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
       }
 
-      getJson(urls.rooms, { floorId: value })
+      return getJson(urls.rooms, { floorId: value })
         .then(function (data) {
           if (!floorVal || floorVal.value !== value) return;
           const rooms = (Array.isArray(data) ? data : []).filter(function (room) {
@@ -356,7 +358,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   if (roomDropdown) {
     roomDropdown.setOnChange(function (value) {
-      loadEquipment(value);
+      return loadEquipment(value);
     });
   }
 
@@ -371,8 +373,8 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   function loadBuildings() {
-    if (!buildingDropdown) return;
-    getJson(urls.buildings)
+    if (!buildingDropdown) return Promise.resolve();
+    return getJson(urls.buildings)
       .then(function (data) {
         buildingDropdown.setItems((Array.isArray(data) ? data : []).map(function (building) {
           return { value: String(building.id), label: building.name };
@@ -383,9 +385,25 @@ document.addEventListener('DOMContentLoaded', function () {
       });
   }
 
+  function selectInitialValue(dropdown, value) {
+    if (!dropdown || !value) return Promise.resolve();
+    const option = dropdown.getItems().find(function (item) {
+      return String(item.value) === String(value);
+    });
+    return option ? dropdown.select(option.value, option.label) : Promise.resolve();
+  }
+
   setOtherMode(false);
   syncUrgencyReason();
-  loadBuildings();
+  loadBuildings().then(function () {
+    return selectInitialValue(buildingDropdown, form.dataset.initialBuildingId);
+  }).then(function () {
+    return selectInitialValue(floorDropdown, form.dataset.initialFloorId);
+  }).then(function () {
+    return selectInitialValue(roomDropdown, form.dataset.initialRoomId);
+  }).catch(function () {
+    showError('Unable to load the selected location. Choose the building, floor, and room again.');
+  });
 
   form.addEventListener('submit', function (e) {
     clearMessage();

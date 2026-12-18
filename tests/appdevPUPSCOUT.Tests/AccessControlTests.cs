@@ -42,6 +42,21 @@ public class AccessControlTests
     }
 
     [Fact]
+    public async Task DetailsLoadsReporterAndAssigneeForAdmin()
+    {
+        await using var db = new TestDb();
+        var data = await SeedAsync(db);
+        db.Db.ChangeTracker.Clear();
+
+        var result = Assert.IsType<ViewResult>(
+            await db.CreateTicketsController(data.Admin, "Admin").Details(data.Ticket.Id));
+        var ticket = Assert.IsType<Ticket>(result.Model);
+
+        Assert.Equal(data.Reporter.Email, ticket.Reporter?.Email);
+        Assert.Equal(data.Assignee.Email, ticket.Assignee?.Email);
+    }
+
+    [Fact]
     public async Task AddComment_UnrelatedAndUnassignedStaffAreBlocked()
     {
         await using var db = new TestDb();

@@ -6,8 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult Locations()
         {
-           
-            return View("~/Views/Admin/Locations/Locations.cshtml");
+            return RedirectToAction("Locations", "Admin");
         }
     }
 }

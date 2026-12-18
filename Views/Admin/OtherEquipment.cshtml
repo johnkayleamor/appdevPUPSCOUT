@@ -1,60 +1,89 @@
 @model appdevPUPSCOUT.Models.OtherEquipmentViewModel
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Other Equipment";
 }
 
-<h1>Other Equipment</h1>
-
-<p>
-    Convert a typed Other equipment name into a real equipment item in the same room.
-    Open tickets with that name are linked to the real item. Closed tickets keep their history.
-</p>
-
-@if (!Model.Groups.Any())
-{
-    <p>No Other equipment names are in use.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/other-equipment.css" asp-append-version="true" />
 }
-else
-{
-    <table class="table table-sm align-middle">
-        <thead>
-            <tr>
-                <th>Room</th>
-                <th>Other name</th>
-                <th>Open / Total</th>
-                <th>Convert to</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var group in Model.Groups)
-            {
-                <tr>
-                    <td>@group.RoomName</td>
-                    <td>@group.OtherName (other)</td>
-                    <td>@group.OpenCount / @group.TotalCount</td>
-                    <td>
-                        <form asp-action="ConvertOtherEquipment" method="post"
-                              onsubmit="return confirm('Convert this Other name and link the matching open tickets?');"
-                              class="d-flex gap-2 flex-wrap align-items-center">
-                            <input type="hidden" name="roomId" value="@group.RoomId" />
-                            <input type="hidden" name="otherName" value="@group.OtherName" />
-                            <select name="equipmentId" class="form-select form-select-sm" style="max-width:280px;">
-                                <option value="0">Create new equipment</option>
-                                @foreach (var equipment in group.EquipmentOptions)
-                                {
-                                    <option value="@equipment.Id">@equipment.Name</option>
-                                }
-                            </select>
-                            <div class="form-check">
-                                <input type="checkbox" name="isSafetyHazard" value="true" class="form-check-input" />
-                                <label class="form-check-label">Safety hazard</label>
-                            </div>
-                            <button type="submit" class="btn btn-sm btn-primary">Convert</button>
-                        </form>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+
+<div class="oe-page">
+    <header class="oe-header">
+        <div>
+            <h1>Other Equipment</h1>
+            <p>Convert typed equipment reports into catalog items without losing ticket history.</p>
+        </div>
+        <span class="oe-count">@Model.Groups.Count groups</span>
+    </header>
+
+    @if (TempData["Message"] is string message)
+    {
+        <div class="oe-alert is-success" role="status">@message</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="oe-alert is-error" role="alert">@error</div>
+    }
+
+    <section class="oe-card">
+        @if (Model.Groups.Count == 0)
+        {
+            <div class="oe-empty">
+                <h2>Nothing to convert</h2>
+                <p>No “Other equipment” names are currently in use.</p>
+            </div>
+        }
+        else
+        {
+            <div class="oe-table-wrap">
+                <table class="oe-table">
+                    <thead>
+                        <tr>
+                            <th>Room</th>
+                            <th>Reported name</th>
+                            <th>Open / total</th>
+                            <th>Convert to</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var group in Model.Groups)
+                        {
+                            <tr>
+                                <td>@group.RoomName</td>
+                                <td><strong>@group.OtherName</strong><span class="oe-muted"> (other)</span></td>
+                                <td><span class="oe-count-pill">@group.OpenCount open</span><span class="oe-muted"> / @group.TotalCount</span></td>
+                                <td>
+                                    <form asp-action="ConvertOtherEquipment" method="post"
+                                          data-confirm-conversion
+                                          data-confirm-message="Convert this Other name and link the matching open tickets?"
+                                          class="oe-convert-form">
+                                        <input type="hidden" name="roomId" value="@group.RoomId" />
+                                        <input type="hidden" name="otherName" value="@group.OtherName" />
+                                        <select name="equipmentId" class="oe-select" aria-label="Select equipment to convert to">
+                                            <option value="0">Create new equipment</option>
+                                            @foreach (var equipment in group.EquipmentOptions)
+                                            {
+                                                <option value="@equipment.Id">@equipment.Name</option>
+                                            }
+                                        </select>
+                                        <label class="oe-check">
+                                            <input type="checkbox" name="isSafetyHazard" value="true" />
+                                            Safety hazard
+                                        </label>
+                                        <button type="submit" class="oe-button">Convert</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin/other-equipment.js" asp-append-version="true"></script>
 }

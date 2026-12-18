@@ -1,6 +1,8 @@
 @{
     Layout = "~/Views/Shared/_StudentTeacherLayout.cshtml";
     ViewData["Title"] = "Floor Map";
+    var floorMapJson = ViewBag.FloorMapJson as string ?? "{}";
+    var reportUrl = Url.Action("TeacherReport", "TeacherReport");
 }
 
 <link rel="stylesheet" href="~/css/user/user-floor-map.css" asp-append-version="true" />
@@ -15,7 +17,7 @@
             <span id="toolbar-room-count" class="toolbar-meta">18 rooms</span>
         </div>
         <div class="toolbar-right">
-            <a asp-controller="Tickets" asp-action="Create" class="btn-outline-crimson">+ Submit Report</a>
+            <a href="@reportUrl" class="btn-outline-crimson">+ Submit Report</a>
         </div>
     </section>
 
@@ -48,7 +50,9 @@
     </div>
 </div>
 
+<div id="floorMapData" data-floor-data="@floorMapJson" data-report-url="@reportUrl" data-ticket-url="@Url.Action("Details", "Tickets")" hidden></div>
+
 @section Scripts {
-    <script src="~/js/user/user-floor-data.js" asp-append-version="true"></script>
-    <script src="~/js/user/user-floor-map.js" asp-append-version="true"></script>
+    <script src="~/js/shared/floor-map-data.js" asp-append-version="true"></script>
+    <script src="~/js/shared/role-floor-map.js" asp-append-version="true"></script>
 }

@@ -1,6 +1,4 @@
 const FloorData = (() => {
-    const MAX_ROOMS = 18;
-
     const TEMPLATES = [
         { id: "main-southwing-building", name: "Main-Southwing-Building", map: "/maps/Floor1-2D.svg" }
     ];
@@ -14,17 +12,19 @@ const FloorData = (() => {
         "Facility": "Maintenance Personnel"
     };
 
-    let payload = { building: null, selectedFloorId: null, floors: [], role: "" };
-
     const dataElement = document.getElementById("floorMapData");
-    if (dataElement) {
-        try {
-            payload = JSON.parse(dataElement.dataset.floorData || "{}");
-        } catch {
-            payload = { building: null, selectedFloorId: null, floors: [], role: "" };
-        }
+    if (!dataElement) {
+        throw new Error("Server-provided floor map data is missing.");
     }
 
+    let payload;
+    try {
+        payload = JSON.parse(dataElement.dataset.floorData || "{}");
+    } catch {
+        throw new Error("Server-provided floor map data is invalid.");
+    }
+
+    const MAX_ROOMS = Number(payload.maxRooms) || 18;
     const floors = (Array.isArray(payload.floors) ? payload.floors : []).map(f => ({
         id: Number(f.id),
         name: String(f.name || ""),
@@ -88,6 +88,7 @@ const FloorData = (() => {
         getTemplate,
         getFloors: () => floors,
         getFloor,
+        getBuildingId: () => payload.building?.id ?? null,
         getSelectedFloorId: () => payload.selectedFloorId != null ? Number(payload.selectedFloorId) : null,
         getBuilding: () => payload.building || null,
         getRole: () => payload.role || "",

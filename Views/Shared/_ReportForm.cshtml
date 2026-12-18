@@ -1,6 +1,12 @@
 @{
     var successMessage = TempData["Message"] as string;
     var errorMessage = TempData["Error"] as string;
+    var initialBuildingId = Context.Request.Query["buildingId"].ToString();
+    var initialFloorId = Context.Request.Query["floorId"].ToString();
+    var initialRoomId = Context.Request.Query["roomId"].ToString();
+    var source = string.Equals(Context.Request.Query["source"].ToString(), "Map", StringComparison.OrdinalIgnoreCase)
+        ? "Map"
+        : "List";
 }
 
 @if (!string.IsNullOrWhiteSpace(successMessage))
@@ -20,9 +26,12 @@
       data-buildings-url="@Url.Action("GetBuildings", "Tickets")"
       data-floors-url="@Url.Action("GetFloors", "Tickets")"
       data-rooms-url="@Url.Action("GetRooms", "Tickets")"
-      data-equipment-url="@Url.Action("GetEquipment", "Tickets")">
+      data-equipment-url="@Url.Action("GetEquipment", "Tickets")"
+      data-initial-building-id="@initialBuildingId"
+      data-initial-floor-id="@initialFloorId"
+      data-initial-room-id="@initialRoomId">
     <input type="hidden" name="FormToken" value="@Guid.NewGuid().ToString("N")" />
-    <input type="hidden" name="Source" value="List" />
+    <input type="hidden" name="Source" value="@source" />
 
     <div class="form-grid">
         <div class="col-stack">
