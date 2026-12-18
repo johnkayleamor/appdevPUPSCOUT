@@ -1,0 +1,45 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+
+    string NavClass(string targetController) =>
+        string.Equals(controller, targetController, StringComparison.OrdinalIgnoreCase)
+            ? "nav-item active"
+            : "nav-item";
+}
+
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleDrawer()"></div>
+
+<aside class="sidebar" id="sidebarDrawer">
+  <div>
+    <div class="brand-row">
+      <div class="brand">
+        <img src="~/images/pupscout-logo.jpg" alt="PUPSCOUT" />
+        <div class="brand-text">
+          <h2>PUPSCOUT</h2>
+          <span>Campus Utility Tracker</span>
+        </div>
+      </div>
+      <button type="button" class="close-drawer-btn" onclick="toggleDrawer()" aria-label="Close menu">&times;</button>
+    </div>
+
+    <nav class="nav-list">
+        <a asp-area="" asp-controller="MaintenanceHome" asp-action="MaintenanceHome" class="nav-item">Home</a>
+      <a asp-area="" asp-controller="MaintenancePrivacy" asp-action="MaintenancePrivacy" class="nav-item">Privacy</a>
+      <a asp-area="" asp-controller="MaintenanceReport" asp-action="MaintenanceReport" class="@NavClass("MaintenanceReport")">Submit Report</a>
+      <a asp-area="" asp-controller="MaintenanceMyReport" asp-action="MaintenanceMyReport" class="@NavClass("MaintenanceMyReport")">My Reports</a>
+      <a asp-area="" asp-controller="MaintenanceMyAssigned" asp-action="MaintenanceMyAssigned" class="@NavClass("MaintenanceMyAssigned")">My Assigned</a>
+      <a asp-area="" asp-controller="MaintenanceFloor" asp-action="MaintenanceFloor" class="@NavClass("MaintenanceFloor")">Floor Map</a>
+      <a asp-area="" asp-controller="MaintenanceAvailability" asp-action="MaintenanceAvailability" class="@NavClass("MaintenanceAvailability")">My Availability</a>
+      <a asp-area="" asp-controller="MaintenanceNotif" asp-action="MaintenanceNotif" class="@NavClass("MaintenanceNotif")">Notifications</a>
+      <a asp-area="" asp-controller="Account" asp-action="Login" class="nav-item">Logout</a>
+    </nav>
+  </div>
+
+  <div class="user-pill">
+    <div class="user-avatar">MT</div>
+    <div class="user-info">
+      <strong>Maintenance Personnel</strong>
+      <span>maintenancepersonnel@pup.edu.ph</span>
+    </div>
+  </div>
+</aside>

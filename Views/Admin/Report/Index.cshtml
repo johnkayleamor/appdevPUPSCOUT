@@ -1,138 +1,140 @@
 
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
-    ViewData["Title"] = "Submit an Incident Report";
+    ViewData["Title"] = "Submit Report";
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/css/admin/incident-report.css" asp-append-version="true" />
 }
 
-<div class="page-header">
-    <div class="page-title">
-        <h1>Submit an Incident Report</h1>
-        <p>Provide accurate campus location and equipment details so PUP technical teams can respond promptly.</p>
-    </div>
-    <!-- Placeholder link for Dashboard (link later) -->
-    <a href="#dashboard" class="btn-back" id="backToDashboardBtn">
-        <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
-    </a>
+
+<div class="page-head">
+    <h1>Submit Report</h1>
+    <p>Provide accurate campus location and equipment details so technical teams can respond promptly.</p>
 </div>
 
-<div class="form-card">
-    <form id="incidentReportForm" asp-controller="Report" asp-action="Index" method="post" novalidate>
-        <div class="form-grid">
+<form class="form-card" id="submitReportForm" asp-controller="Report" asp-action="SubmitReport" method="post">
+    @Html.AntiForgeryToken()
+
+    <div class="form-grid">
+        <div class="col-stack">
             <div>
-                <span class="section-label">1. Report Category <span class="req">*</span></span>
-                <input type="hidden" id="ReportCategory" name="ReportCategory" required />
+                <div class="section-label">1. Category</div>
+                <input type="hidden" name="Category" id="categoryVal" value="Hardware" />
+                <div class="category-grid">
+                    <button type="button" class="cat-option active" data-cat="Hardware">
+                        <span class="cat-icon" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                                <rect x="9" y="9" width="6" height="6"></rect>
+                            </svg>
+                        </span>
+                        <div>
+                            <strong>Hardware</strong>
+                            <span>PCs, monitors, projectors &amp; peripherals</span>
+                        </div>
+                    </button>
 
-               <div class="category-grid" id="categoryGroup">
-    <div class="category-card" data-value="Hardware/IT Equipment">
-        <div class="category-info">
-            <h4>Hardware / IT Equipment</h4>
-            <p>I/O devices, computer &amp; monitor</p>
-        </div>
-        <img src="~/images/hardware.svg" alt="Hardware/IT Equipment icon" class="category-img" asp-append-version="true" />
-    </div>
-
-    <div class="category-card" data-value="Software">
-        <div class="category-info">
-            <h4>Software</h4>
-            <p>Web browsers &amp; OS</p>
-        </div>
-        <img src="~/images/software.svg" alt="Software icon" class="category-img" asp-append-version="true" />
-    </div>
-
-    <div class="category-card" data-value="Facility / Maintenance">
-        <div class="category-info">
-            <h4>Facility / Maintenance</h4>
-            <p>Lights, chairs &amp; plumbing</p>
-        </div>
-        <img src="~/images/facility.svg" alt="Facility / Maintenance icon" class="category-img" asp-append-version="true" />
-    </div>
-</div>
-
-<div id="categoryError" class="error-msg category-error">
-    Please select a report category.
-</div>
-
-                <span class="section-label">2. Campus Location</span>
-
-                <div class="form-group">
-                    <label class="form-label" for="Building">Building <span class="req">*</span></label>
-                    <select id="Building" name="Building" class="form-control" required>
-                        <option value="" disabled selected>Select Campus Building</option>
-                        <option value="South Wing Building">South Wing Building</option>
-                    </select>
-                    <div id="buildingError" class="error-msg">Please select a building.</div>
-                </div>
-
-                <div class="location-row">
-                    <div class="form-group">
-                        <label class="form-label" for="Floor">Floor <span class="req">*</span></label>
-                        <select id="Floor" name="Floor" class="form-control" required>
-                            <option value="" disabled selected>Select Floor</option>
-                        </select>
-                        <div id="floorError" class="error-msg">Please select a floor.</div>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" for="Room">Room / Specific Location <span class="req">*</span></label>
-                        <select id="Room" name="Room" class="form-control" required>
-                            <option value="" disabled selected>Select Room</option>
-                        </select>
-                        <div id="roomError" class="error-msg">Please select a room.</div>
-                    </div>
-                </div>
-            </div>
-
-            <div>
-                <span class="section-label">3. Equipment / Facility Item <span class="req">*</span></span>
-                <input type="hidden" id="EquipmentItem" name="EquipmentItem" required />
-
-                <div class="pills-container" id="equipmentGroup">
-                    <button type="button" class="item-pill" data-value="Computer">Computer</button>
-                    <button type="button" class="item-pill" data-value="Projector">Projector</button>
-                    <button type="button" class="item-pill" data-value="Printer">Printer</button>
-                    <button type="button" class="item-pill" data-value="Monitor">Monitor</button>
-                    <button type="button" class="item-pill" data-value="Lighting">Lighting</button>
-                    <button type="button" class="item-pill" data-value="Electrical Outlet">Electrical Outlet</button>
-                    <button type="button" class="item-pill" data-value="Chairs and Tables">Chairs and Tables</button>
-                    <button type="button" class="item-pill" data-value="Doors and Windows">Doors and Windows</button>
-                    <button type="button" class="item-pill" data-value="Ceiling">Ceiling</button>
-                    <button type="button" class="item-pill" data-value="Plumbing">Plumbing</button>
-                    <button type="button" class="item-pill" data-value="Other">Other</button>
-                </div>
-                <div id="equipmentError" class="error-msg equipment-error">
-                    Please select an equipment or facility item.
-                </div>
-
-                <span class="section-label">4. Problem Details</span>
-
-                <div class="form-group">
-                    <label class="form-label" for="ProblemTitle">Problem Title <span class="req">*</span></label>
-                    <input type="text" id="ProblemTitle" name="ProblemTitle" class="form-control"
-                           placeholder="Summarize the issue (e.g., Projector HDMI port not working in B201)" required />
-                    <div id="titleError" class="error-msg">Problem title is required.</div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" for="ProblemDescription">Problem Description <span class="req">*</span></label>
-                    <textarea id="ProblemDescription" name="ProblemDescription" class="form-control"
-                              placeholder="Describe what happened, asset tag number (if visible), and any safety hazards..." required></textarea>
-                    <div id="descError" class="error-msg">Problem description is required.</div>
-                </div>
-
-                <div class="form-footer">
-                    <button type="button" class="btn-cancel" id="cancelBtn">Cancel</button>
-                    <button type="submit" class="btn-submit">
-                        <i class="fa-regular fa-paper-plane"></i> Submit Report
+                    <button type="button" class="cat-option" data-cat="Facility">
+                        <span class="cat-icon" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 21h18"></path>
+                                <path d="M5 21V7l8-4v18"></path>
+                                <path d="M19 21V11l-6-4"></path>
+                            </svg>
+                        </span>
+                        <div>
+                            <strong>Facility</strong>
+                            <span>Lighting, electrical, chairs &amp; room fixtures</span>
+                        </div>
                     </button>
                 </div>
             </div>
+
+            <div class="field-group">
+                <label for="urgencyTrigger">Urgency</label>
+                <div class="select-field" id="urgencyDD">
+                    <input type="hidden" name="Urgency" id="urgencyVal" value="Medium" />
+                    <button type="button" class="dd-trigger" id="urgencyTrigger">
+                        <span class="dd-label">Medium - noticeable issue, but class or work can continue</span>
+                        <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="dd-menu" id="urgencyMenu"></div>
+                </div>
+            </div>
+
+            <div>
+                <div class="section-label">2. Campus Location</div>
+
+                <div class="field-group">
+                    <label for="buildingTrigger">Building</label>
+                    <div class="select-field" id="buildingDD">
+                        <input type="hidden" name="Building" id="buildingVal" value="" />
+                        <button type="button" class="dd-trigger" id="buildingTrigger">
+                            <span class="dd-label">Select building</span>
+                            <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <div class="dd-menu" id="buildingMenu"></div>
+                    </div>
+                </div>
+
+                <div class="two-col-fields">
+                    <div class="field-group">
+                        <label for="floorTrigger">Floor</label>
+                        <div class="select-field" id="floorDD">
+                            <input type="hidden" name="Floor" id="floorVal" value="" />
+                            <button type="button" class="dd-trigger" id="floorTrigger">
+                                <span class="dd-label">Select floor</span>
+                                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                            <div class="dd-menu" id="floorMenu"></div>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="roomTrigger">Room</label>
+                        <div class="select-field" id="roomDD">
+                            <input type="hidden" name="Room" id="roomVal" value="" />
+                            <button type="button" class="dd-trigger" id="roomTrigger">
+                                <span class="dd-label">Select room</span>
+                                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                            <div class="dd-menu" id="roomMenu"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
-    </form>
-</div>
+
+        <div class="col-stack">
+            <div>
+                <div class="section-label">3. Equipment / Facility Item</div>
+                <input type="hidden" name="Equipment" id="equipmentVal" value="Computer" />
+                <div class="chip-group" id="equipmentChips"></div>
+            </div>
+
+            <div class="field-group">
+                <label for="descriptionBox">Description</label>
+                <textarea name="Description" id="descriptionBox" placeholder="Describe the issue, unit/seat number, or observed behavior..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-footer">
+        <a asp-controller="Home" asp-action="Index" class="btn-cancel">Cancel</a>
+        <button type="submit" class="btn-submit">Submit Report</button>
+    </div>
+</form>
+
 
 @section Scripts {
     <script src="~/js/admin/incident-report.js" asp-append-version="true"></script>

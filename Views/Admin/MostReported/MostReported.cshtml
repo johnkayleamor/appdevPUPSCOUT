@@ -1,6 +1,6 @@
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
-    ViewData["Title"] = "Most Reported Rooms, Equipment & Software";
+    ViewData["Title"] = "Most Reported Rooms & Equipment";
     // Stays empty until your controller passes data.
     // To populate later, render rows inside each [data-metric-tbody] and pass a JSON array
     // of { "name": "...", "count": 0 } in data-items on each [data-chart-card].
@@ -8,10 +8,9 @@
 
 <link rel="stylesheet" href="~/css/admin/most-reported.css" asp-append-version="true" />
 
-
 <div class="mr" data-most-reported-page>
     <div class="mr-header">
-        <h1>Most Reported Rooms, Equipment &amp; Software</h1>
+        <h1>Most Reported Rooms &amp; Equipment</h1>
         <p>Explore where reports are concentrated across campus.</p>
     </div>
 
@@ -29,7 +28,6 @@
         <button type="submit" class="mr-apply-btn">Apply</button>
     </form>
 
-   
     <section class="mr-card" data-chart-card data-items="[]">
         <h2>Equipment</h2>
         <p class="mr-card-sub">The equipment with the most reports in this period.</p>
@@ -57,7 +55,6 @@
         </div>
     </section>
 
-   
     <section class="mr-card" data-chart-card data-items="[]">
         <h2>Rooms</h2>
         <p class="mr-card-sub">The rooms with the most reports in this period.</p>
@@ -79,34 +76,6 @@
         <div class="mr-chart-block">
             <div class="mr-chart-top">
                 <span class="mr-chart-title">Reports by room</span>
-                <span class="mr-legend"><span class="mr-dot"></span> Reports</span>
-            </div>
-            <div class="mr-bars" data-bars></div>
-        </div>
-    </section>
-
-  
-    <section class="mr-card" data-chart-card data-items="[]">
-        <h2>Software</h2>
-        <p class="mr-card-sub">The software with the most reports in this period.</p>
-
-        <table class="mr-table">
-            <thead>
-                <tr>
-                    <th>SOFTWARE</th>
-                    <th class="mr-num-col">REPORTS</th>
-                </tr>
-            </thead>
-            <tbody data-metric-tbody>
-                <tr data-empty-row>
-                    <td colspan="2" class="mr-empty">No reports to show.</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <div class="mr-chart-block">
-            <div class="mr-chart-top">
-                <span class="mr-chart-title">Reports by software</span>
                 <span class="mr-legend"><span class="mr-dot"></span> Reports</span>
             </div>
             <div class="mr-bars" data-bars></div>

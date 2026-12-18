@@ -2,7 +2,7 @@ const FloorData = (() => {
     const MAX_ROOMS = 18;
 
     const TEMPLATES = [
-        { id: "building-a", name: "Building A", map: "/maps/Floor1-2D.svg" }
+        { id: "main-southwing-building", name: "Main-Southwing-Building", map: "/maps/Floor1-2D.svg" }
     ];
 
     const MAINTENANCE_CATEGORY = "Facility / Maintenance";
@@ -17,7 +17,7 @@ const FloorData = (() => {
         {
             id: 1,
             name: "Floor 1",
-            templateId: "building-a",
+            templateId: "main-southwing-building",
             rooms: {}
         }
     ];

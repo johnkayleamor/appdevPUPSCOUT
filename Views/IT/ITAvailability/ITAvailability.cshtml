@@ -1,0 +1,58 @@
+@{
+    Layout = "~/Views/Shared/_ITLayout.cshtml";
+    ViewData["Title"] = "My Availability - IT Personnel";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/it/it-availability.css" asp-append-version="true" />
+}
+
+<div class="page-head">
+    <h1>My Availability</h1>
+</div>
+
+<form class="availability-card" id="availabilityForm" asp-controller="Availability" asp-action="SaveAvailability" method="post">
+    @Html.AntiForgeryToken()
+
+    <div class="sketch-row">
+        <div class="sketch-box label-box">Current availability</div>
+        <div class="sketch-box value-box" id="currentAvailabilityText">&mdash;</div>
+    </div>
+
+    <div class="sketch-row">
+        <div class="sketch-box label-box">Max open tickets</div>
+        <div class="sketch-box value-box" id="maxOpenTicketsText">&mdash;</div>
+    </div>
+
+    <div class="action-section">
+        <label class="action-label" for="availabilityTrigger">Set availability</label>
+        <div class="sketch-row">
+            <div class="select-field" id="availabilityDD">
+                <input type="hidden" name="Availability" id="availabilityVal" value="" />
+                <button type="button" class="dd-trigger" id="availabilityTrigger">
+                    <span class="dd-label dd-placeholder">Select availability</span>
+                    <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </button>
+                <div class="dd-menu" id="availabilityMenu">
+                    <button type="button" class="dd-item" data-value="OffDuty">OffDuty</button>
+                    <button type="button" class="dd-item" data-value="Available">Available</button>
+                    <button type="button" class="dd-item" data-value="Busy">Busy</button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-save">Save availability</button>
+        </div>
+    </div>
+
+    <p class="helper-note">
+        Available personnel can receive auto-assigned tickets. Busy and Off duty personnel keep their current tickets, and admins are alerted. Max open tickets is set by an admin.
+    </p>
+
+    <div class="status-feedback" id="availabilityFeedback" aria-live="polite"></div>
+</form>
+
+@section Scripts {
+    <script src="~/js/it/it-availability.js" asp-append-version="true"></script>
+}

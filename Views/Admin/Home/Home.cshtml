@@ -1,0 +1,115 @@
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Home";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin/home.css" asp-append-version="true" />
+}
+
+<section class="ps-home-page" aria-label="PUPSCOUT Home" data-ps-home="true">
+    <!-- Hero Welcome -->
+    <header class="ps-home-hero">
+        <div class="ps-hero-content">
+            <h1>WELCOME TO PUPSCOUT!</h1>
+            <p>Campus operations and utility tracking for PUP facilities and equipment.</p>
+        </div>
+        <div class="ps-hero-logo-wrap">
+            <img src="~/images/pupscout-logo.png" alt="PUPSCOUT Logo" class="ps-hero-logo" />
+        </div>
+    </header>
+
+    <!-- System Overview + 3-Step How It Works -->
+    <div class="ps-top-grid">
+        <article class="ps-surface-card">
+            <h2 class="ps-section-title">System Overview</h2>
+            <div class="ps-overview-copy">
+                <p>PUPSCOUT is a centralized web-based platform for reporting damaged facilities and malfunctioning equipment at PUP in one place instead of scattered walk-ins and chat messages.</p>
+                <p>It supports role-based accounts and a dashboard to track unresolved issues and frequently reported locations and equipment until resolved.</p>
+            </div>
+        </article>
+
+        <article class="ps-surface-card">
+            <h2 class="ps-section-title">How It Works</h2>
+            <div class="ps-steps-row">
+                <div class="ps-step-item" data-step="submit">
+                    <span class="ps-step-badge">1</span>
+                    <h3>Submit</h3>
+                    <p>Enter category, location, equipment, details, and photos to get a tracking number.</p>
+                </div>
+
+                <div class="ps-step-item" data-step="review">
+                    <span class="ps-step-badge">2</span>
+                    <h3>Review</h3>
+                    <p>Admins set priority and assign IT or maintenance staff.</p>
+                </div>
+
+                <div class="ps-step-item" data-step="resolve">
+                    <span class="ps-step-badge">3</span>
+                    <h3>Resolve</h3>
+                    <p>Staff update repair status and notes until completed.</p>
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <!-- Key Features -->
+    <article class="ps-surface-card">
+        <h2 class="ps-section-title">Key Features</h2>
+        <div class="ps-features-grid">
+            <div class="ps-feature-col" data-feature="facility">
+                <div class="ps-feature-icon ps-icon-facility" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 21h18"></path>
+                        <path d="M5 21V7l8-4v18"></path>
+                        <path d="M19 21V11l-6-4"></path>
+                    </svg>
+                </div>
+                <h3>Facility Reporting</h3>
+                <p>Submit facility concerns with photos and track status via tracking number in My Reports.</p>
+            </div>
+
+            <div class="ps-feature-col" data-feature="equipment">
+                <div class="ps-feature-icon ps-icon-equipment" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                        <line x1="8" y1="21" x2="16" y2="21"></line>
+                        <line x1="12" y1="17" x2="12" y2="21"></line>
+                    </svg>
+                </div>
+                <h3>Equipment Monitoring</h3>
+                <p>Identify affected equipment and view frequently reported items and locations on the dashboard.</p>
+            </div>
+
+            <div class="ps-feature-col" data-feature="tracking">
+                <div class="ps-feature-icon ps-icon-tracking" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 11l3 3L22 4"></path>
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                    </svg>
+                </div>
+                <h3>Issue Tracking</h3>
+                <p>Centralize reports in one list with Low, Medium, or High priority and staff assignment.</p>
+            </div>
+
+            <div class="ps-feature-col" data-feature="maintenance">
+                <div class="ps-feature-icon ps-icon-maintenance" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                    </svg>
+                </div>
+                <h3>Maintenance Monitoring</h3>
+                <p>Update repair status, add notes, mark reports completed, and filter unresolved issues by date.</p>
+            </div>
+        </div>
+    </article>
+</section>
+
+<!-- Standalone Footer -->
+<footer class="ps-home-footer">
+    &copy; <span data-ps-year>2026</span> <strong>PUPSCOUT</strong> &bull; Campus Operations and Utility Tracker
+</footer>
+
+@section Scripts {
+    <script src="~/js/admin/home.js" asp-append-version="true"></script>
+}

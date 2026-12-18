@@ -1,5 +1,6 @@
 @model IEnumerable<ReportViewModel>
 @{
+    Layout = "~/Views/Shared/_MaintenanceLayout.cshtml";
     ViewData["Title"] = "My Reports";
 
     var reports = Model?.ToList() ?? new List<ReportViewModel>();

@@ -6,7 +6,7 @@ namespace appdevPUPSCOUT.Controllers
     {
         public IActionResult  AllTicket()
         {
-            return View("~/Views/Admin/ AllTicket/ AllTicket.cshtml");
+            return View("~/Views/Admin/AllTicket/AllTicket.cshtml");
         }
     }
 }

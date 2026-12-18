@@ -9,10 +9,6 @@ function buildMenu(menuId, ddId, defaultText, items) {
   ).join('');
 }
 
-function toggleDrawer() {
-  document.getElementById('drawer').classList.toggle('open');
-  document.getElementById('backdrop').classList.toggle('open');
-}
 
 function toggleDD(id) {
   const el = document.getElementById(id);
