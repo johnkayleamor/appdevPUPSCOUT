@@ -29,7 +29,7 @@ public class AvailabilityController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Update(PersonnelAvailability availability)
+    public async Task<IActionResult> Update(PersonnelAvailability availability, string? returnUrl = null)
     {
         if (!User.IsInRole("ITPersonnel") && !User.IsInRole("MaintenancePersonnel"))
         {
@@ -39,7 +39,7 @@ public class AvailabilityController(
         if (!ModelState.IsValid)
         {
             TempData["Error"] = "Availability must be Available, Busy, or Off duty.";
-            return RedirectToAction(nameof(Index));
+            return RedirectBack(returnUrl);
         }
 
         var user = await _userManager.GetUserAsync(User);
@@ -63,6 +63,15 @@ public class AvailabilityController(
             TempData["Message"] = "Availability updated.";
         }
 
+        return RedirectBack(returnUrl);
+    }
+
+    private IActionResult RedirectBack(string? returnUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
         return RedirectToAction(nameof(Index));
     }
 }

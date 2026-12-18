@@ -1,12 +1,32 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using appdevPUPSCOUT.Data;
+using appdevPUPSCOUT.Models;
 
 namespace appdevPUPSCOUT.Controllers
 {
-    public class MyReportController : Controller
+    [Authorize(Roles = "Admin")]
+    public class MyReportController(
+        ApplicationDbContext dbContext,
+        UserManager<ApplicationUser> userManager) : Controller
     {
-        public IActionResult MyReport()
+        public async Task<IActionResult> MyReport()
         {
-            return View("~/Views/Admin/MyReport/MyReport.cshtml");
+            var user = await userManager.GetUserAsync(User);
+            if (user is null) return Challenge();
+
+            var tickets = await dbContext.Tickets
+                .AsNoTracking()
+                .Include(t => t.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building)
+                .Include(t => t.Equipment)
+                .Where(t => t.ReporterId == user.Id)
+                .OrderByDescending(t => t.CreatedAt)
+                .ToListAsync();
+
+            return View("~/Views/Admin/MyReport/MyReport.cshtml",
+                tickets.Select(ReportViewModel.FromTicket).ToList());
         }
     }
 }

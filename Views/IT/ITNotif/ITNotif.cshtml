@@ -1,6 +1,13 @@
+@model List<appdevPUPSCOUT.Models.Notification>
 @{
     ViewData["Title"] = "Notifications - IT Personnel";
     Layout = "~/Views/Shared/_ITLayout.cshtml";
+
+    var unread = Model.Count(n => !n.IsRead);
+    var unreadText = unread > 0
+        ? $"{unread} unread report alert{(unread == 1 ? "" : "s")}"
+        : "All caught up";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
 @section Styles {
@@ -10,16 +17,14 @@
 <div class="page-head">
     <div>
         <h1>Notifications</h1>
-        <p id="unreadText">0 unread report alerts</p>
+        <p id="unreadText">@unreadText</p>
     </div>
-    <button type="button" class="btn-outline" id="markAllReadBtn">Mark all read</button>
+    <form id="markAllReadForm" asp-controller="Notifications" asp-action="MarkAllRead" method="post" hidden>
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+    </form>
+    <button type="submit" form="markAllReadForm" class="btn-outline" disabled="@(unread == 0)">Mark all read</button>
 </div>
 
-<!-- Razor merge: render notification items from backend model when available -->
 <div class="notif-card" id="notifList">
-    <div class="notif-empty">No notifications yet. Connect backend records to display report alerts.</div>
+    <partial name="_NotificationItems" model="Model" />
 </div>
-
-@section Scripts {
-    <script src="~/js/it/it-notif.js" asp-append-version="true"></script>
-}

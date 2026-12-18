@@ -52,6 +52,16 @@ public class TicketsController(
     }
 
     [HttpGet]
+    public IActionResult GetBuildings()
+    {
+        var buildings = _dbContext.Buildings
+            .OrderBy(b => b.Name)
+            .Select(b => new { id = b.Id, name = b.Name })
+            .ToList();
+        return Json(buildings);
+    }
+
+    [HttpGet]
     public IActionResult GetFloors(int buildingId)
     {
         var floors = _dbContext.Floors
@@ -638,6 +648,84 @@ public class TicketsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(TicketCreateViewModel model)
     {
+        var result = await SubmitReportCoreAsync(model);
+
+        switch (result.Outcome)
+        {
+            case ReportSubmissionOutcome.ValidationFailed:
+                LoadCreateViewData();
+                return View(model);
+
+            case ReportSubmissionOutcome.Unauthenticated:
+                return Challenge();
+
+            case ReportSubmissionOutcome.AlreadySubmitted:
+                TempData["Message"] = "This report was already submitted.";
+                return RedirectToAction(nameof(Details), new { id = result.ExistingTicketId });
+
+            case ReportSubmissionOutcome.AlreadySubmitting:
+                TempData["Error"] = "This report is already being submitted. Please check My Reports.";
+                return RedirectToAction(nameof(MyReports));
+
+            case ReportSubmissionOutcome.RateLimited:
+                return new ContentResult
+                {
+                    StatusCode = StatusCodes.Status429TooManyRequests,
+                    Content = "You can submit at most 3 reports per hour. Please try again later.",
+                    ContentType = "text/plain"
+                };
+
+            default:
+                TempData["Message"] = $"Report submitted. Tracking: {result.Ticket!.TrackingNumber}";
+                return RedirectToAction("Index", "Home");
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitReport(TicketCreateViewModel model)
+    {
+        var result = await SubmitReportCoreAsync(model);
+
+        switch (result.Outcome)
+        {
+            case ReportSubmissionOutcome.Unauthenticated:
+                return Challenge();
+
+            case ReportSubmissionOutcome.ValidationFailed:
+                var errors = ModelState.Values
+                    .SelectMany(entry => entry.Errors)
+                    .Select(error => error.ErrorMessage)
+                    .Where(message => !string.IsNullOrWhiteSpace(message))
+                    .Distinct()
+                    .ToList();
+                TempData["Error"] = errors.Count > 0
+                    ? string.Join(" ", errors)
+                    : "Please check the report fields and try again.";
+                break;
+
+            case ReportSubmissionOutcome.AlreadySubmitted:
+                TempData["Message"] = "This report was already submitted.";
+                break;
+
+            case ReportSubmissionOutcome.AlreadySubmitting:
+                TempData["Error"] = "This report is already being submitted. Please check My Reports.";
+                break;
+
+            case ReportSubmissionOutcome.RateLimited:
+                TempData["Error"] = "You can submit at most 3 reports per hour. Please try again later.";
+                break;
+
+            default:
+                TempData["Message"] = $"Report submitted. Tracking: {result.Ticket!.TrackingNumber}";
+                break;
+        }
+
+        return RedirectToDesignReportPage();
+    }
+
+    private async Task<ReportSubmissionResult> SubmitReportCoreAsync(TicketCreateViewModel model)
+    {
         if (string.IsNullOrWhiteSpace(model.FormToken) || model.FormToken.Length > 64)
         {
             ModelState.AddModelError(string.Empty, "This form expired. Please submit again.");
@@ -649,14 +737,13 @@ public class TicketsController(
 
         if (!ModelState.IsValid)
         {
-            LoadCreateViewData();
-            return View(model);
+            return new ReportSubmissionResult(ReportSubmissionOutcome.ValidationFailed);
         }
 
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
         {
-            return Challenge();
+            return new ReportSubmissionResult(ReportSubmissionOutcome.Unauthenticated);
         }
 
         // If this exact form already created a ticket, show that ticket instead.
@@ -665,8 +752,9 @@ public class TicketsController(
             .FirstOrDefaultAsync(s => s.UserId == user.Id && s.Token == model.FormToken);
         if (alreadySubmitted?.TicketId is int firstTicketId)
         {
-            TempData["Message"] = "This report was already submitted.";
-            return RedirectToAction(nameof(Details), new { id = firstTicketId });
+            return new ReportSubmissionResult(
+                ReportSubmissionOutcome.AlreadySubmitted,
+                ExistingTicketId: firstTicketId);
         }
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync();
@@ -686,19 +774,14 @@ public class TicketsController(
         catch (DbUpdateException ex) when (IsDuplicateSubmissionToken(ex))
         {
             await transaction.RollbackAsync();
-            return await ShowExistingSubmissionAsync(user.Id, model.FormToken);
+            return await ResolveExistingSubmissionAsync(user.Id, model.FormToken);
         }
 
         // Count only the request that actually owns the token.
         if (!_submissionLimiter.TryAcquire(user.Id))
         {
             await transaction.RollbackAsync();
-            return new ContentResult
-            {
-                StatusCode = StatusCodes.Status429TooManyRequests,
-                Content = "You can submit at most 3 reports per hour. Please try again later.",
-                ContentType = "text/plain"
-            };
+            return new ReportSubmissionResult(ReportSubmissionOutcome.RateLimited);
         }
 
         var ticket = await _ticketWorkflowService.CreateAsync(model, user);
@@ -708,8 +791,32 @@ public class TicketsController(
         await _dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
 
-        TempData["Message"] = $"Report submitted. Tracking: {ticket.TrackingNumber}";
-        return RedirectToAction("Index", "Home");
+        return new ReportSubmissionResult(ReportSubmissionOutcome.Created, Ticket: ticket);
+    }
+
+    private IActionResult RedirectToDesignReportPage()
+    {
+        if (User.IsInRole("Admin"))
+        {
+            return RedirectToAction("Index", "Report");
+        }
+
+        if (User.IsInRole("ITPersonnel"))
+        {
+            return RedirectToAction("ITReport", "ITReport");
+        }
+
+        if (User.IsInRole("MaintenancePersonnel"))
+        {
+            return RedirectToAction("MaintenanceReport", "MaintenanceReport");
+        }
+
+        if (User.IsInRole("Teacher"))
+        {
+            return RedirectToAction("TeacherReport", "TeacherReport");
+        }
+
+        return RedirectToAction("StudentReport", "StudentReport");
     }
 
     private void ValidateUrgency(TicketCreateViewModel model)
@@ -853,7 +960,7 @@ public class TicketsController(
             && (sqlite.SqliteErrorCode == 19 || sqlite.SqliteErrorCode == 5);
     }
 
-    private async Task<IActionResult> ShowExistingSubmissionAsync(string userId, string token)
+    private async Task<ReportSubmissionResult> ResolveExistingSubmissionAsync(string userId, string token)
     {
         // A concurrent duplicate may still be finishing. Give it a moment.
         for (var attempt = 0; attempt < 30; attempt++)
@@ -867,8 +974,9 @@ public class TicketsController(
 
                 if (existing?.TicketId is int ticketId)
                 {
-                    TempData["Message"] = "This report was already submitted.";
-                    return RedirectToAction(nameof(Details), new { id = ticketId });
+                    return new ReportSubmissionResult(
+                        ReportSubmissionOutcome.AlreadySubmitted,
+                        ExistingTicketId: ticketId);
                 }
             }
             catch (SqliteException)
@@ -879,7 +987,21 @@ public class TicketsController(
             await Task.Delay(100);
         }
 
-        TempData["Error"] = "This report is already being submitted. Please check My Reports.";
-        return RedirectToAction(nameof(MyReports));
+        return new ReportSubmissionResult(ReportSubmissionOutcome.AlreadySubmitting);
     }
+
+    private enum ReportSubmissionOutcome
+    {
+        ValidationFailed,
+        Unauthenticated,
+        AlreadySubmitted,
+        AlreadySubmitting,
+        RateLimited,
+        Created
+    }
+
+    private sealed record ReportSubmissionResult(
+        ReportSubmissionOutcome Outcome,
+        Ticket? Ticket = null,
+        int? ExistingTicketId = null);
 }

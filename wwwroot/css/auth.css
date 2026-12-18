@@ -180,6 +180,7 @@ width: 100%;
 }
 
 .custom-select-trigger {
+appearance: none;
 width: 100%;
 padding: 11px 14px;
 font-size: 0.85rem;
@@ -192,6 +193,7 @@ justify-content: space-between;
 align-items: center;
 cursor: pointer;
 user-select: none;
+text-align: left;
 }
 
 .custom-select-trigger.has-value {
@@ -230,11 +232,17 @@ display: block;
 }
 
 .custom-option {
+display: block;
+width: 100%;
 padding: 10px 16px;
+border: 0;
+background: none;
+font-family: inherit;
 font-size: 0.85rem;
 color: #222222;
 cursor: pointer;
 transition: background-color 0.15s;
+text-align: left;
 }
 
 .custom-option:hover,
@@ -242,6 +250,12 @@ transition: background-color 0.15s;
 background-color: #FAF6F0;
 color: #7A0000;
 font-weight: 500;
+}
+
+.custom-select-trigger:focus-visible,
+.custom-option:focus-visible {
+outline: 3px solid #258cfb;
+outline-offset: 2px;
 }
 
 .btn-submit {

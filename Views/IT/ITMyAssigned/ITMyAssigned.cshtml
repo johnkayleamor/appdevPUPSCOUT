@@ -1,7 +1,10 @@
+@model IEnumerable<appdevPUPSCOUT.Models.Ticket>
 @{
     ViewData["Title"] = "Assigned Tickets - IT Personnel";
     Layout = "~/Views/Shared/_ITLayout.cshtml";
-}                   
+
+    var tickets = Model?.ToList() ?? new List<appdevPUPSCOUT.Models.Ticket>();
+}
 
 @section Styles {
     <link rel="stylesheet" href="~/css/it/it-my-assigned.css" asp-append-version="true" />
@@ -9,7 +12,7 @@
 
 <div class="page-head">
     <h1>Assigned Tickets</h1>
-    <p>Tickets assigned to itpersonnel@pup.edu.ph</p>
+    <p>Tickets assigned to @User.Identity?.Name</p>
 </div>
 
 <section class="panel-card">
@@ -40,7 +43,6 @@
         <button type="button" class="btn-reset" id="resetFiltersBtn">Reset</button>
     </form>
 
-    <!-- Razor merge: render assigned ticket records from backend model when connected -->
     <div class="table-wrap">
         <table>
             <thead>
@@ -55,7 +57,25 @@
                 </tr>
             </thead>
             <tbody id="assignedTicketsBody">
-                <tr class="empty-row">
+                @foreach (var ticket in tickets)
+                {
+                    var location = string.Join(" - ", new[]
+                    {
+                        ticket.Room?.Floor?.Building?.Name,
+                        ticket.Room?.Floor?.Name,
+                        ticket.Room?.Name
+                    }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                    <tr data-status="@ticket.Status" data-priority="@ticket.Priority">
+                        <td><a asp-controller="ITTicketDetails" asp-action="ITTicketDetails" asp-route-id="@ticket.Id">@ticket.TrackingNumber</a></td>
+                        <td>@location<br /><small>@EquipmentKey.DisplayName(ticket)</small></td>
+                        <td>@ticket.Category</td>
+                        <td>@ticket.Priority</td>
+                        <td>@ticket.Status</td>
+                        <td>@ticket.Reporter?.Email</td>
+                        <td>@ticket.CreatedAt.ToString("u")</td>
+                    </tr>
+                }
+                <tr class="empty-row" data-empty hidden="@(tickets.Count > 0)">
                     <td colspan="7">No assigned tickets yet.</td>
                 </tr>
             </tbody>

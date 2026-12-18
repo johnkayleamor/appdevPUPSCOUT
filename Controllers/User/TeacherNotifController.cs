@@ -1,12 +1,30 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using appdevPUPSCOUT.Data;
+using appdevPUPSCOUT.Models;
 
 namespace appdevPUPSCOUT.Controllers
 {
-    public class TeacherNotifController : Controller
+    [Authorize(Roles = "Teacher")]
+    public class TeacherNotifController(
+        ApplicationDbContext dbContext,
+        UserManager<ApplicationUser> userManager) : Controller
     {
-        public IActionResult TeacherNotif()
+        public async Task<IActionResult> TeacherNotif()
         {
-            return View("~/Views/User/Teacher/TeacherNotif/TeacherNotif.cshtml");
+            var user = await userManager.GetUserAsync(User);
+            if (user is null) return Challenge();
+
+            var notifications = await dbContext.Notifications
+                .AsNoTracking()
+                .Include(n => n.Ticket)
+                .Where(n => n.UserId == user.Id)
+                .OrderByDescending(n => n.CreatedAt)
+                .ToListAsync();
+
+            return View("~/Views/User/Teacher/TeacherNotif/TeacherNotif.cshtml", notifications);
         }
     }
 }

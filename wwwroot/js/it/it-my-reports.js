@@ -1,41 +1,32 @@
 document.addEventListener('DOMContentLoaded', function () {
-  const MY_REPORTS = [];
-  let currentFilter = 'All';
-
   const lookupForm = document.getElementById('reportLookupForm');
   const trackingInput = document.getElementById('trackingLookup');
   const tbody = document.getElementById('myReportsBody');
   const filterTabs = document.querySelectorAll('.filter-tab');
+  let currentFilter = 'All';
 
   function renderReports() {
     if (!tbody) return;
-    const query = trackingInput ? (trackingInput.value || '').trim().toLowerCase() : '';
 
-    const filtered = MY_REPORTS.filter(function (item) {
-      const matchesQuery = !query || (item.tracking || '').toLowerCase().includes(query);
-      const st = (item.status || '').toLowerCase();
+    const query = trackingInput ? (trackingInput.value || '').trim().toLowerCase() : '';
+    let shown = 0;
+
+    tbody.querySelectorAll('tr[data-group]').forEach(function (row) {
+      const tracking = (row.getAttribute('data-tracking') || '').toLowerCase();
+      const group = row.getAttribute('data-group');
+      const matchesQuery = !query || tracking.includes(query);
       const matchesStatus =
         currentFilter === 'All' ||
-        (currentFilter === 'Closed' && st === 'closed') ||
-        (currentFilter === 'Open' && st !== 'closed');
-      return matchesQuery && matchesStatus;
+        (currentFilter === 'Closed' && group === 'closed') ||
+        (currentFilter === 'Open' && group === 'open');
+
+      const match = matchesQuery && matchesStatus;
+      row.hidden = !match;
+      if (match) shown++;
     });
 
-    if (filtered.length === 0) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No reports submitted yet.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = filtered.map(function (r) {
-      return '<tr>' +
-        '<td><a href="it-ticket-details.html?tracking=' + encodeURIComponent(r.tracking || '') + '">' + (r.tracking || '') + '</a></td>' +
-        '<td>' + (r.category || '') + '</td>' +
-        '<td>' + (r.location || '') + '</td>' +
-        '<td>' + (r.equipment || '') + '</td>' +
-        '<td>' + (r.status || '') + '</td>' +
-        '<td>' + (r.created || '') + '</td>' +
-      '</tr>';
-    }).join('');
+    const emptyRow = tbody.querySelector('[data-empty]');
+    if (emptyRow) emptyRow.hidden = shown > 0;
   }
 
   filterTabs.forEach(function (btn) {
@@ -53,6 +44,12 @@ document.addEventListener('DOMContentLoaded', function () {
     lookupForm.addEventListener('submit', function (e) {
       e.preventDefault();
       renderReports();
+    });
+  }
+
+  if (trackingInput) {
+    trackingInput.addEventListener('input', function () {
+      if (!trackingInput.value.trim()) renderReports();
     });
   }
 

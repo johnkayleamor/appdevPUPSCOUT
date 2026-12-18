@@ -1,12 +1,19 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using appdevPUPSCOUT.Models;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class MaintenanceAvailabilityController : Controller
+    [Authorize(Roles = "MaintenancePersonnel")]
+    public class MaintenanceAvailabilityController(UserManager<ApplicationUser> userManager) : Controller
     {
-        public IActionResult MaintenanceAvailability()
+        public async Task<IActionResult> MaintenanceAvailability()
         {
-            return View("~/Views/Maintenance/MaintenanceAvailability/MaintenanceAvailability.cshtml");
+            var user = await userManager.GetUserAsync(User);
+            if (user is null) return Challenge();
+
+            return View("~/Views/Maintenance/MaintenanceAvailability/MaintenanceAvailability.cshtml", user);
         }
     }
-}           
+}

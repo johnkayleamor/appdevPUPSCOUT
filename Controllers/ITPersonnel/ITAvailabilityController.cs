@@ -1,12 +1,19 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using appdevPUPSCOUT.Models;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class ITAvailabilityController : Controller
+    [Authorize(Roles = "ITPersonnel")]
+    public class ITAvailabilityController(UserManager<ApplicationUser> userManager) : Controller
     {
-        public IActionResult ITAvailability()
+        public async Task<IActionResult> ITAvailability()
         {
-            return View("~/Views/IT/ITAvailability/ITAvailability.cshtml");
+            var user = await userManager.GetUserAsync(User);
+            if (user is null) return Challenge();
+
+            return View("~/Views/IT/ITAvailability/ITAvailability.cshtml", user);
         }
     }
-}           
+}

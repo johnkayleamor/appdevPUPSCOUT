@@ -214,6 +214,19 @@ body {
   align-items: center;
 }
 
+.logout-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  color: var(--text-dark);
+}
+
 .content {
   padding: 24px 28px 40px;
   max-width: 1200px;

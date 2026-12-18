@@ -1,11 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using appdevPUPSCOUT.Services;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class MaintenanceFloorController : Controller
+    [Authorize(Roles = "MaintenancePersonnel")]
+    public class MaintenanceFloorController(FloorMapService floorMapService) : Controller
     {
-        public IActionResult MaintenanceFloor()
+        public async Task<IActionResult> MaintenanceFloor()
         {
+            ViewBag.FloorMapJson = await floorMapService.BuildJsonAsync(User);
             return View("~/Views/Maintenance/MaintenanceFloor/MaintenanceFloor.cshtml");
         }
     }

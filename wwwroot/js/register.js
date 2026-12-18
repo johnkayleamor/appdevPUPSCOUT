@@ -10,24 +10,15 @@
     }
 
     var rules = {
-        FullName: function (v) {
-            return v.trim() ? "" : "Enter your full name.";
-        },
         Email: function (v) {
-            return /^[^\s@]+@(iskolarngbayan\.)?pup\.edu\.ph$/i.test(v.trim())
+            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())
                 ? ""
-                : "Use your @pup.edu.ph or @iskolarngbayan.pup.edu.ph email.";
-        },
-        IdNumber: function (v) {
-            return /^\d{4}-\d{5}-[A-Za-z]{2}-\d$/.test(v.trim())
-                ? ""
-                : "Use the format 2026-00000-MN-0.";
+                : "Enter a valid email address.";
         },
         Role: function (v) {
-            return v ? "" : "Select your role.";
-        },
-        College: function (v) {
-            return v.trim() ? "" : "Enter your college or department.";
+            return v === "Student" || v === "Teacher"
+                ? ""
+                : "Select a valid role.";
         },
         Password: function (v) {
             return v.length >= 8 ? "" : "Password must be at least 8 characters.";

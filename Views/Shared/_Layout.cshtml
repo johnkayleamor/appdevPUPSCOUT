@@ -105,21 +105,36 @@
                                 <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Resolution">Resolution & Workload</a>
                             </li>
                         }
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="AdminHome" asp-action="Home">Admin</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="TeacherHome" asp-action="TeacherHome">Teacher</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="StudentHome" asp-action="StudentHome">Student</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="ITHome" asp-action="ITHome">IT Equipment Personnel</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="MaintenanceHome" asp-action="MaintenanceHome">Maintenance Personnel</a>
-                        </li>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="AdminHome" asp-action="Home">Admin</a>
+                            </li>
+                        }
+                        @if (User.IsInRole("Teacher"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="TeacherHome" asp-action="TeacherHome">Teacher</a>
+                            </li>
+                        }
+                        @if (User.IsInRole("Student"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="StudentHome" asp-action="StudentHome">Student</a>
+                            </li>
+                        }
+                        @if (User.IsInRole("ITPersonnel"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="ITHome" asp-action="ITHome">IT Equipment Personnel</a>
+                            </li>
+                        }
+                        @if (User.IsInRole("MaintenancePersonnel"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="MaintenanceHome" asp-action="MaintenanceHome">Maintenance Personnel</a>
+                            </li>
+                        }
 
 
                     </ul>

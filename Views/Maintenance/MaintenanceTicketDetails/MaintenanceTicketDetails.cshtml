@@ -1,6 +1,17 @@
+@model appdevPUPSCOUT.Models.Ticket
 @{
     ViewData["Title"] = "Ticket Details - Maintenance";
     Layout = "~/Views/Shared/_MaintenanceLayout.cshtml";
+
+    var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var canSeeNames = User.IsInRole("Admin") || Model.AssigneeId == currentUserId;
+    var showAuthorEmails = User.IsInRole("Admin");
+    var location = string.Join(" - ", new[]
+    {
+        Model.Room?.Floor?.Building?.Name,
+        Model.Room?.Floor?.Name,
+        Model.Room?.Name
+    }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }
 
 @section Styles {
@@ -10,9 +21,9 @@
 <div class="page-head">
     <div>
         <h1>Ticket Details</h1>
-        <p id="headTracking">Official campus utility and hardware report record.</p>
+        <p id="headTracking">Tracking: @Model.TrackingNumber</p>
     </div>
-    <a asp-controller="Notifications" asp-action="Index" class="back-btn">
+    <a asp-controller="MaintenanceNotif" asp-action="MaintenanceNotif" class="back-btn">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
@@ -34,39 +45,39 @@
                     <tbody>
                         <tr>
                             <th>Tracking</th>
-                            <td class="mono" id="fieldTracking">&mdash;</td>
+                            <td class="mono" id="fieldTracking">@Model.TrackingNumber</td>
                         </tr>
                         <tr>
                             <th>Status</th>
-                            <td id="fieldStatus">&mdash;</td>
+                            <td id="fieldStatus">@Model.Status</td>
                         </tr>
                         <tr>
                             <th>Category</th>
-                            <td id="fieldCategory">&mdash;</td>
+                            <td id="fieldCategory">@Model.Category</td>
                         </tr>
                         <tr>
                             <th>Equipment</th>
-                            <td id="fieldEquipment">&mdash;</td>
+                            <td id="fieldEquipment">@EquipmentKey.DisplayName(Model)</td>
                         </tr>
                         <tr>
                             <th>Location</th>
-                            <td id="fieldLocation">&mdash;</td>
+                            <td id="fieldLocation">@location</td>
                         </tr>
                         <tr>
                             <th>Reporter</th>
-                            <td id="fieldReporter">&mdash;</td>
+                            <td id="fieldReporter">@(canSeeNames ? (Model.Reporter?.Email ?? Model.ReporterId) : "Hidden")</td>
                         </tr>
                         <tr>
                             <th>Assignee</th>
-                            <td id="fieldAssignee">&mdash;</td>
+                            <td id="fieldAssignee">@(canSeeNames ? (Model.Assignee?.Email ?? "Unassigned") : "Hidden")</td>
                         </tr>
                         <tr>
                             <th>Created</th>
-                            <td class="mono" id="fieldCreated">&mdash;</td>
+                            <td class="mono" id="fieldCreated">@Model.CreatedAt.ToString("u")</td>
                         </tr>
                         <tr>
                             <th>Description</th>
-                            <td class="desc-cell" id="fieldDescription">&mdash;</td>
+                            <td class="desc-cell" id="fieldDescription">@Model.Description</td>
                         </tr>
                     </tbody>
                 </table>
@@ -86,9 +97,23 @@
                             </tr>
                         </thead>
                         <tbody id="timelineBody">
-                            <tr>
-                                <td colspan="3" class="empty-cell">No timeline entries yet.</td>
-                            </tr>
+                            @if (Model.StatusHistory.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="3" class="empty-cell">No timeline entries yet.</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var entry in Model.StatusHistory.OrderBy(h => h.ChangedAt))
+                                {
+                                    <tr>
+                                        <td class="mono">@entry.ChangedAt.ToString("u")</td>
+                                        <td>@entry.Status</td>
+                                        <td>@(canSeeNames && entry.ChangedBy?.Email is not null ? entry.ChangedBy.Email : "")</td>
+                                    </tr>
+                                }
+                            }
                         </tbody>
                     </table>
                 </div>
@@ -105,9 +130,21 @@
                                 </tr>
                             </thead>
                             <tbody id="notesBody">
-                                <tr>
-                                    <td class="empty-cell">No notes yet.</td>
-                                </tr>
+                                @if (Model.Notes.Count == 0)
+                                {
+                                    <tr>
+                                        <td class="empty-cell">No notes yet.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var note in Model.Notes.OrderBy(n => n.CreatedAt))
+                                    {
+                                        <tr>
+                                            <td>@note.Note<br /><small>@note.CreatedAt.ToString("u") &middot; @TicketDisplay.NoteAuthor(note, Model, showAuthorEmails)</small></td>
+                                        </tr>
+                                    }
+                                }
                             </tbody>
                         </table>
                     </div>
@@ -123,9 +160,21 @@
                                 </tr>
                             </thead>
                             <tbody id="commentsBody">
-                                <tr>
-                                    <td class="empty-cell">No comments yet.</td>
-                                </tr>
+                                @if (Model.Comments.Count == 0)
+                                {
+                                    <tr>
+                                        <td class="empty-cell">No comments yet.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var comment in Model.Comments.OrderBy(c => c.CreatedAt))
+                                    {
+                                        <tr>
+                                            <td>@comment.Content<br /><small>@TicketDisplay.CommentAuthor(comment, showAuthorEmails) &middot; @comment.CreatedAt.ToString("u")</small></td>
+                                        </tr>
+                                    }
+                                }
                             </tbody>
                         </table>
                     </div>
@@ -135,10 +184,6 @@
     </div>
 
     <div class="sheet-footer">
-        <a asp-controller="MyAssigned" asp-action="MyAssigned" class="btn-primary">Back to My Assigned</a>
+        <a asp-controller="MaintenanceMyAssigned" asp-action="MaintenanceMyAssigned" class="btn-primary">Back to My Assigned</a>
     </div>
 </div>
-
-@section Scripts {
-    <script src="~/js/maintenance/maintenance-ticket-details.js" asp-append-version="true"></script>
-}

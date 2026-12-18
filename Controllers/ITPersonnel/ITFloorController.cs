@@ -1,11 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using appdevPUPSCOUT.Services;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class ITFloorController : Controller
+    [Authorize(Roles = "ITPersonnel")]
+    public class ITFloorController(FloorMapService floorMapService) : Controller
     {
-        public IActionResult ITFloor()
+        public async Task<IActionResult> ITFloor()
         {
+            ViewBag.FloorMapJson = await floorMapService.BuildJsonAsync(User);
             return View("~/Views/IT/ITFloor/ITFloor.cshtml");
         }
     }

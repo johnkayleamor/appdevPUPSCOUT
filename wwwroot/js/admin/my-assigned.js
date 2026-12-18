@@ -1,6 +1,5 @@
-const STATUSES = ['Submitted', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'Invalid'];
+const STATUSES = ['Pending', 'Assigned', 'InProgress', 'PendingVerification', 'Closed', 'InvalidSpam'];
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
-const TICKET_SAMPLES = [];
 
 function buildMenu(menuId, ddId, defaultText, items) {
     const list = [{ val: '', label: defaultText }, ...items.map(v => ({ val: v, label: v }))];
@@ -28,26 +27,25 @@ function pick(ddId, val, label, btn) {
 function renderTickets() {
     const st = document.getElementById('statusVal').value;
     const pr = document.getElementById('prioVal').value;
-    const filtered = TICKET_SAMPLES.filter(t => (!st || t.status === st) && (!pr || t.priority === pr));
     const tbody = document.getElementById('ticketBody');
+    if (!tbody) return;
 
-    if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No assigned tickets found for the selected filter.</td></tr>`;
-    } else {
-        tbody.innerHTML = filtered.map(t => `
-            <tr>
-                <td class="col-code">${t.code}</td>
-                <td>${t.title}</td>
-                <td>${t.location}</td>
-                <td>${t.category}</td>
-                <td><span class="tag">${t.priority}</span></td>
-                <td><span class="tag">${t.status}</span></td>
-                <td class="col-date">${t.created}</td>
-                <td class="col-center"><a href="#" class="view-btn">Details</a></td>
-            </tr>`).join('');
+    let shown = 0;
+    tbody.querySelectorAll('tr[data-status]').forEach(row => {
+        const matchStatus = !st || row.getAttribute('data-status') === st;
+        const matchPriority = !pr || row.getAttribute('data-priority') === pr;
+        const match = matchStatus && matchPriority;
+        row.hidden = !match;
+        if (match) shown++;
+    });
+
+    const emptyRow = tbody.querySelector('[data-empty]');
+    if (emptyRow) emptyRow.hidden = shown > 0;
+
+    const countBadge = document.getElementById('countBadge');
+    if (countBadge) {
+        countBadge.innerHTML = `Showing <strong>${shown}</strong> assigned ${shown === 1 ? 'ticket' : 'tickets'}`;
     }
-
-    document.getElementById('countBadge').innerHTML = `Showing <strong>${filtered.length}</strong> assigned ${filtered.length === 1 ? 'ticket' : 'tickets'}`;
 }
 
 function applyFilters(e) {

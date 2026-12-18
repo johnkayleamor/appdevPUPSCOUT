@@ -1,8 +1,61 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Campus Issue Reporting";
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<main class="pupscout-landing">
+    <section class="landing-hero">
+        <div class="landing-hero-copy">
+            <p class="landing-eyebrow">PUPSCOUT · Campus Utility Tracker</p>
+            <h1>Report campus issues and follow them through resolution.</h1>
+            <p class="landing-intro">
+                Submit facility and equipment concerns, track their status, and help campus staff coordinate repairs.
+            </p>
+            <div class="landing-actions">
+                @if (isAuthenticated)
+                {
+                    <a asp-controller="Tickets" asp-action="Create" class="btn btn-light btn-lg">Submit a report</a>
+                    <a asp-controller="Tickets" asp-action="MyReports" class="btn btn-outline-light btn-lg">View my reports</a>
+                }
+                else
+                {
+                    <a asp-area="Identity" asp-page="/Account/Register" class="btn btn-light btn-lg">Create an account</a>
+                    <a asp-area="Identity" asp-page="/Account/Login" class="btn btn-outline-light btn-lg">Log in</a>
+                }
+            </div>
+        </div>
+        <div class="landing-mark" aria-hidden="true">
+            <img src="~/images/pupscout-logo.jpg" alt="" />
+        </div>
+    </section>
+
+    <section class="landing-workflow" aria-labelledby="workflow-heading">
+        <div class="landing-section-heading">
+            <p class="landing-eyebrow">How it works</p>
+            <h2 id="workflow-heading">One place to report and track campus issues</h2>
+        </div>
+        <div class="row g-4">
+            <div class="col-md-4">
+                <article class="landing-step h-100">
+                    <span class="landing-step-number">01</span>
+                    <h3>Submit a report</h3>
+                    <p>Choose the issue category and location, then describe what needs attention.</p>
+                </article>
+            </div>
+            <div class="col-md-4">
+                <article class="landing-step h-100">
+                    <span class="landing-step-number">02</span>
+                    <h3>Track progress</h3>
+                    <p>Use your reports page and tracking number to check the latest status.</p>
+                </article>
+            </div>
+            <div class="col-md-4">
+                <article class="landing-step h-100">
+                    <span class="landing-step-number">03</span>
+                    <h3>Coordinate resolution</h3>
+                    <p>Authorized staff review, assign, and update work on reported issues.</p>
+                </article>
+            </div>
+        </div>
+    </section>
+</main>

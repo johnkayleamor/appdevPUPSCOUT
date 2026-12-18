@@ -30,7 +30,7 @@
         <div class="login-card">
 
             <div class="auth-tabs">
-                <a href="#" class="auth-tab active">Log In</a>
+                <span class="auth-tab active" aria-current="page">Log In</span>
                 <a asp-area="Identity" asp-page="/Account/Register" class="auth-tab">Create Account</a>
             </div>
 
@@ -51,8 +51,8 @@
                     <div class="input-wrapper">
                         <input type="password" id="password" name="Input.Password" class="form-control"
                                placeholder="Enter your password" style="padding-right: 38px;" required />
-                        <button type="button" class="toggle-password" onclick="togglePass()"
-                                aria-label="Toggle password visibility">
+                        <button type="button" class="toggle-password" data-password-toggle
+                                data-password-target="password" aria-label="Show password" aria-pressed="false">
                             <svg id="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
                                  stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>

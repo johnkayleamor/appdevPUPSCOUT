@@ -1,0 +1,37 @@
+@{
+    var isTeacher = User.IsInRole("Teacher");
+    var notificationController = isTeacher ? "TeacherNotif" : "StudentNotif";
+    var notificationAction = isTeacher ? "TeacherNotif" : "StudentNotif";
+}
+
+<header class="topbar">
+  <div class="topbar-left">
+    <button type="button" class="hamburger-btn" onclick="toggleDrawer()" aria-label="Open menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+      </svg>
+    </button>
+
+    <div class="topbar-brand">
+      <img src="~/images/pupscout-logo.jpg" alt="PUPSCOUT" />
+      <div class="brand-text">
+        <h2>PUPSCOUT</h2>
+        <span>Campus Utility Tracker</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="topbar-right">
+    <a asp-area="" asp-controller="@notificationController" asp-action="@notificationAction" class="notif-link" aria-label="Notifications">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+      </svg>
+    </a>
+    <form asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">
+      <button type="submit" class="logout-button">Logout</button>
+    </form>
+  </div>
+</header>

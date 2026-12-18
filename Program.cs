@@ -59,6 +59,7 @@ builder.Services.AddScoped<appdevPUPSCOUT.Services.RoutingService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.PriorityService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.LookupCacheService>();
+builder.Services.AddScoped<appdevPUPSCOUT.Services.FloorMapService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.AuditService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.NotificationService>();
 builder.Services.AddScoped<appdevPUPSCOUT.Services.PersonnelAvailabilityService>();

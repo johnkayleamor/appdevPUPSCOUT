@@ -1,5 +1,4 @@
 document.addEventListener('DOMContentLoaded', function () {
-  const ASSIGNED_TICKETS = [];
   const STATUS_OPTIONS = [
     'Pending',
     'Assigned',
@@ -8,7 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
     'Closed',
     'InvalidSpam'
   ];
-  const PRIORITY_OPTIONS = ['High', 'Medium', 'Low'];
+  const PRIORITY_OPTIONS = ['Low', 'Medium', 'High', 'Critical'];
 
   const filterForm = document.getElementById('assignedFilterForm');
   const resetBtn = document.getElementById('resetFiltersBtn');
@@ -76,31 +75,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function renderTickets() {
     if (!tbody) return;
+
     const statusFilter = statusVal ? statusVal.value : '';
     const priorityFilter = priorityVal ? priorityVal.value : '';
+    let shown = 0;
 
-    const filtered = ASSIGNED_TICKETS.filter(function (row) {
-      const matchStatus = !statusFilter || row.status === statusFilter;
-      const matchPriority = !priorityFilter || row.priority === priorityFilter;
-      return matchStatus && matchPriority;
+    tbody.querySelectorAll('tr[data-status]').forEach(function (row) {
+      const matchStatus = !statusFilter || row.getAttribute('data-status') === statusFilter;
+      const matchPriority = !priorityFilter || row.getAttribute('data-priority') === priorityFilter;
+      const match = matchStatus && matchPriority;
+      row.hidden = !match;
+      if (match) shown++;
     });
 
-    if (filtered.length === 0) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No assigned tickets yet.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = filtered.map(function (r) {
-      return '<tr>' +
-        '<td><a href="it-ticket-details.html?tracking=' + encodeURIComponent(r.tracking || '') + '">' + (r.tracking || '') + '</a></td>' +
-        '<td>' + (r.roomEquipment || '') + '</td>' +
-        '<td>' + (r.category || '') + '</td>' +
-        '<td>' + (r.priority || '') + '</td>' +
-        '<td>' + (r.status || '') + '</td>' +
-        '<td>' + (r.reporter || '') + '</td>' +
-        '<td>' + (r.date || '') + '</td>' +
-      '</tr>';
-    }).join('');
+    const emptyRow = tbody.querySelector('[data-empty]');
+    if (emptyRow) emptyRow.hidden = shown > 0;
   }
 
   if (filterForm) {

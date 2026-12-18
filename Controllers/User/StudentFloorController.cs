@@ -1,12 +1,15 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using appdevPUPSCOUT.Services;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class StudentFloorController : Controller
+    [Authorize(Roles = "Student")]
+    public class StudentFloorController(FloorMapService floorMapService) : Controller
     {
-        public IActionResult StudentFloor()
+        public async Task<IActionResult> StudentFloor()
         {
-          
+            ViewBag.FloorMapJson = await floorMapService.BuildJsonAsync(User);
             return View("~/Views/User/Student/StudentFloor/StudentFloor.cshtml");
         }
     }

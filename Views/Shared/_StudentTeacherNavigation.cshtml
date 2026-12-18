@@ -2,11 +2,14 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
 
-    bool isTeacher = controller.StartsWith("Teacher", StringComparison.OrdinalIgnoreCase);
+    bool isTeacher = User.IsInRole("Teacher")
+        || controller.StartsWith("Teacher", StringComparison.OrdinalIgnoreCase);
 
-    var initials = isTeacher ? "T" : "S";
     var name = isTeacher ? "Teacher" : "Student";
-    var email = isTeacher ? "teacher@pup.edu.ph" : "student@pup.edu.ph";
+    var email = User.Identity?.Name ?? "";
+    var initials = string.IsNullOrWhiteSpace(email)
+        ? name.Substring(0, 1)
+        : email.Substring(0, 1).ToUpperInvariant();
 
     string NavClass(string targetController, string targetAction)
     {
@@ -34,24 +37,23 @@
     <nav class="nav-list">
       @if (isTeacher)
       {
-        <a asp-area="" asp-controller="TeacherHome" asp-action="TeacherHome" class="nav-item">Home</a>
-      <a asp-area="" asp-controller="TeacherPrivacy" asp-action="TeacherPrivacy" class="nav-item">Privacy</a>
-       <a asp-area="" asp-controller="TeacherReport" asp-action="TeacherReport" class="@NavClass("TeacherReport", "Index")">Submit Report</a>
+          <a asp-area="" asp-controller="TeacherHome" asp-action="TeacherHome" class="nav-item">Home</a>
+          <a asp-area="" asp-controller="TeacherPrivacy" asp-action="TeacherPrivacy" class="nav-item">Privacy</a>
+          <a asp-area="" asp-controller="TeacherReport" asp-action="TeacherReport" class="@NavClass("TeacherReport", "TeacherReport")">Submit Report</a>
         <a asp-area="" asp-controller="TeacherMyReport" asp-action="TeacherMyReport" class="@NavClass("TeacherMyReport", "TeacherMyReport")">My Reports</a>
         <a asp-area="" asp-controller="TeacherFloor" asp-action="TeacherFloor" class="@NavClass("TeacherFloor", "TeacherFloor")">Floor Map</a>
-        <a asp-area="" asp-controller="TeacherNotif" asp-action="TeacherNotif" class="@NavClass("TeacherNotif", "Notif")">Notifications</a>
+        <a asp-area="" asp-controller="TeacherNotif" asp-action="TeacherNotif" class="@NavClass("TeacherNotif", "TeacherNotif")">Notifications</a>
       }
       else
       {
-        <a asp-area="" asp-controller="StudentHome" asp-action="StudentHome" class="nav-item">Home</a>
-      <a asp-area="" asp-controller="StudentPrivacy" asp-action="StudentPrivacy" class="nav-item">Privacy</a> 
-       <a asp-area="" asp-controller="StudentReport" asp-action="StudentReport" class="@NavClass("StudentReport", "Index")">Submit Report</a>
+          <a asp-area="" asp-controller="StudentHome" asp-action="StudentHome" class="nav-item">Home</a>
+          <a asp-area="" asp-controller="StudentPrivacy" asp-action="StudentPrivacy" class="nav-item">Privacy</a>
+          <a asp-area="" asp-controller="StudentReport" asp-action="StudentReport" class="@NavClass("StudentReport", "StudentReport")">Submit Report</a>
         <a asp-area="" asp-controller="StudentMyReport" asp-action="StudentMyReport" class="@NavClass("StudentMyReport", "StudentMyReport")">My Reports</a>
         <a asp-area="" asp-controller="StudentFloor" asp-action="StudentFloor" class="@NavClass("StudentFloor", "StudentFloor")">Floor Map</a>
-     <a asp-area="" asp-controller="StudentNotif" asp-action="StudentNotif" class="@NavClass("StudentNotif", "Notif")">Notifications</a>
+        <a asp-area="" asp-controller="StudentNotif" asp-action="StudentNotif" class="@NavClass("StudentNotif", "StudentNotif")">Notifications</a>
       }
 
-      <a asp-area="Identity" asp-page="/Account/Login" class="nav-item">Logout</a>
     </nav>
   </div>
 

@@ -3,9 +3,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const trigger = document.getElementById('availabilityTrigger');
   const menu = document.getElementById('availabilityMenu');
   const hiddenInput = document.getElementById('availabilityVal');
-  const currentEl = document.getElementById('currentAvailabilityText');
   const feedback = document.getElementById('availabilityFeedback');
-  const form = document.getElementById('availabilityForm');
 
   if (trigger && ddBox) {
     trigger.addEventListener('click', function (e) {
@@ -25,10 +23,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const labelEl = ddBox.querySelector('.dd-label');
 
         if (hiddenInput) hiddenInput.value = val;
-        if (labelEl) {
-          labelEl.textContent = val;
-          labelEl.classList.remove('dd-placeholder');
-        }
+        if (labelEl) labelEl.textContent = val;
 
         menu.querySelectorAll('.dd-item').forEach(function (item) {
           item.classList.remove('selected');
@@ -48,25 +43,4 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
   });
-
-  if (form) {
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      const selected = hiddenInput ? hiddenInput.value : '';
-
-      if (!selected) {
-        if (feedback) feedback.textContent = 'Pumili muna ng availability sa dropdown.';
-        return;
-      }
-
-      if (currentEl) {
-        currentEl.textContent = selected;
-        currentEl.classList.add('has-value');
-      }
-
-      if (feedback) {
-        feedback.textContent = 'Availability updated to ' + selected + '.';
-      }
-    });
-  }
 });

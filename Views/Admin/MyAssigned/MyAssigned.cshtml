@@ -1,6 +1,9 @@
+@model IEnumerable<appdevPUPSCOUT.Models.Ticket>
 @{
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
-    ViewData["Title"] = "PUPSCOUT My Assigned";
+    ViewData["Title"] = "My Assigned";
+
+    var tickets = Model?.ToList() ?? new List<appdevPUPSCOUT.Models.Ticket>();
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin/my-assigned.css" asp-append-version="true" />
@@ -39,7 +42,7 @@
                 <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
             </div>
         </div>
-        <span class="count-badge" id="countBadge">Showing 0 assigned tickets</span>
+        <span class="count-badge" id="countBadge">Showing <strong>@tickets.Count</strong> assigned @(tickets.Count == 1 ? "ticket" : "tickets")</span>
     </form>
 
     <div class="card-box">
@@ -57,8 +60,33 @@
                         <th style="text-align:center;">Action</th>
                     </tr>
                 </thead>
-                <!-- Razor merge: replace TICKET_SAMPLES in script with @@foreach (var item in Model) -->
-                <tbody id="ticketBody"></tbody>
+                <tbody id="ticketBody">
+                    @foreach (var ticket in tickets)
+                    {
+                        var location = string.Join(" - ", new[]
+                        {
+                            ticket.Room?.Floor?.Building?.Name,
+                            ticket.Room?.Floor?.Name,
+                            ticket.Room?.Name
+                        }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                        var title = ticket.Description.Length > 60
+                            ? ticket.Description[..60] + "..."
+                            : ticket.Description;
+                        <tr data-status="@ticket.Status" data-priority="@ticket.Priority">
+                            <td class="col-code">@ticket.TrackingNumber</td>
+                            <td>@title</td>
+                            <td>@location</td>
+                            <td>@ticket.Category</td>
+                            <td><span class="tag">@ticket.Priority</span></td>
+                            <td><span class="tag">@ticket.Status</span></td>
+                            <td class="col-date">@ticket.CreatedAt.ToString("u")</td>
+                            <td class="col-center"><a asp-controller="Ticket" asp-action="Ticket" asp-route-id="@ticket.Id" class="view-btn">Details</a></td>
+                        </tr>
+                    }
+                    <tr data-empty hidden="@(tickets.Count > 0)">
+                        <td colspan="8" class="empty-state">No assigned tickets found for the selected filter.</td>
+                    </tr>
+                </tbody>
             </table>
         </div>
     </div>

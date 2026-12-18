@@ -34,7 +34,7 @@ public class NotificationsController(ApplicationDbContext dbContext, UserManager
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkRead(int id)
+    public async Task<IActionResult> MarkRead(int id, string? returnUrl = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
@@ -46,12 +46,16 @@ public class NotificationsController(ApplicationDbContext dbContext, UserManager
             await _dbContext.SaveChangesAsync();
         }
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkAllRead()
+    public async Task<IActionResult> MarkAllRead(string? returnUrl = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
@@ -63,6 +67,10 @@ public class NotificationsController(ApplicationDbContext dbContext, UserManager
         }
         await _dbContext.SaveChangesAsync();
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return Redirect(returnUrl);
+        }
         return RedirectToAction(nameof(Index));
     }
 }

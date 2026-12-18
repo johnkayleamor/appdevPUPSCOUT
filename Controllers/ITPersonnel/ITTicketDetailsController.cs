@@ -1,12 +1,37 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using appdevPUPSCOUT.Data;
+using appdevPUPSCOUT.Models;
 
-namespace appdevPUPSCOUT.Controllers 
+namespace appdevPUPSCOUT.Controllers
 {
-    public class ITTicketDetailsController : Controller
+    [Authorize(Roles = "ITPersonnel")]
+    public class ITTicketDetailsController(
+        ApplicationDbContext dbContext,
+        UserManager<ApplicationUser> userManager) : Controller
     {
-        public IActionResult ITTicketDetails()
+        public async Task<IActionResult> ITTicketDetails(int id)
         {
-            return View("~/Views/IT/ITTicketDetails/ITTicketDetails.cshtml");
+            var user = await userManager.GetUserAsync(User);
+            if (user is null) return Challenge();
+
+            var ticket = await dbContext.Tickets
+                .AsNoTracking()
+                .Include(t => t.Room).ThenInclude(r => r!.Floor).ThenInclude(f => f!.Building)
+                .Include(t => t.Equipment)
+                .Include(t => t.Reporter)
+                .Include(t => t.Assignee)
+                .Include(t => t.Notes).ThenInclude(n => n.Author)
+                .Include(t => t.Comments).ThenInclude(c => c.Author)
+                .Include(t => t.StatusHistory).ThenInclude(h => h.ChangedBy)
+                .FirstOrDefaultAsync(t => t.Id == id);
+
+            if (ticket is null) return NotFound();
+            if (ticket.ReporterId != user.Id && ticket.AssigneeId != user.Id) return Forbid();
+
+            return View("~/Views/IT/ITTicketDetails/ITTicketDetails.cshtml", ticket);
         }
     }
 }

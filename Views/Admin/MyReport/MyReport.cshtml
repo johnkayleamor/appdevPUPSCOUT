@@ -13,7 +13,7 @@
             <p>Track the status of reports you have submitted.</p>
         </div>
 
-        <a asp-controller="Tickets" asp-action="Create" class="cr-btn cr-btn-lg cr-btn-primary">+ Submit a report</a>
+        <a asp-controller="Report" asp-action="Index" class="cr-btn cr-btn-lg cr-btn-primary">+ Submit a report</a>
     </div>
 
     <section class="cr-card">
@@ -65,7 +65,7 @@
 
                         <tr data-group="@rowGroup">
                             @* Point this link to your report details page. *@
-                            <td><a href="#" class="cr-tracking">@report.TrackingNumber</a></td>
+                            <td><a asp-controller="Ticket" asp-action="Ticket" asp-route-id="@report.Id" class="cr-tracking">@report.TrackingNumber</a></td>
                             <td>@report.Category</td>
                             <td class="cr-location">@report.Location</td>
                             <td>@report.Equipment</td>

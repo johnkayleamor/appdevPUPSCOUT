@@ -31,7 +31,6 @@
       <a asp-area="" asp-controller="ITFloor" asp-action="ITFloor" class="@NavClass("ITFloor")">Floor Map</a>
       <a asp-area="" asp-controller="ITAvailability" asp-action="ITAvailability" class="@NavClass("ITAvailability")">My Availability</a>
       <a asp-area="" asp-controller="ITNotif" asp-action="ITNotif" class="@NavClass("ITNotif")">Notifications</a>
-      <a asp-area="" asp-controller="Account" asp-action="Login" class="nav-item">Logout</a>
     </nav>
   </div>
 
@@ -39,7 +38,7 @@
     <div class="user-avatar">IT</div>
     <div class="user-info">
       <strong>IT Personnel</strong>
-      <span>itpersonnel@pup.edu.ph</span>
+      <span>@(User.Identity?.Name ?? "")</span>
     </div>
   </div>
 </aside>

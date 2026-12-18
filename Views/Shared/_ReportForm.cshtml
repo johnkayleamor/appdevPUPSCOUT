@@ -1,0 +1,157 @@
+@{
+    var successMessage = TempData["Message"] as string;
+    var errorMessage = TempData["Error"] as string;
+}
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="report-alert report-alert-success" role="status">@successMessage</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="report-alert report-alert-error" role="alert">@errorMessage</div>
+}
+
+<div id="reportFormMessage" class="report-alert report-alert-error is-hidden" role="alert"></div>
+
+<form class="form-card" id="submitReportForm"
+      asp-controller="Tickets" asp-action="SubmitReport" method="post"
+      data-buildings-url="@Url.Action("GetBuildings", "Tickets")"
+      data-floors-url="@Url.Action("GetFloors", "Tickets")"
+      data-rooms-url="@Url.Action("GetRooms", "Tickets")"
+      data-equipment-url="@Url.Action("GetEquipment", "Tickets")">
+    <input type="hidden" name="FormToken" value="@Guid.NewGuid().ToString("N")" />
+    <input type="hidden" name="Source" value="List" />
+
+    <div class="form-grid">
+        <div class="col-stack">
+            <div>
+                <div class="section-label">1. Category</div>
+                <input type="hidden" name="Category" id="categoryVal" value="Hardware" />
+                <div class="category-grid">
+                    <button type="button" class="cat-option active" data-cat="Hardware">
+                        <span class="cat-icon" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                                <rect x="9" y="9" width="6" height="6"></rect>
+                            </svg>
+                        </span>
+                        <div>
+                            <strong>Hardware</strong>
+                            <span>PCs, monitors, projectors &amp; peripherals</span>
+                        </div>
+                    </button>
+
+                    <button type="button" class="cat-option" data-cat="Facility">
+                        <span class="cat-icon" aria-hidden="true">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 21h18"></path>
+                                <path d="M5 21V7l8-4v18"></path>
+                                <path d="M19 21V11l-6-4"></path>
+                            </svg>
+                        </span>
+                        <div>
+                            <strong>Facility</strong>
+                            <span>Lighting, electrical, chairs &amp; room fixtures</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label for="urgencyTrigger">Urgency</label>
+                <div class="select-field" id="urgencyDD">
+                    <input type="hidden" name="Urgency" id="urgencyVal" value="Medium" />
+                    <button type="button" class="dd-trigger" id="urgencyTrigger">
+                        <span class="dd-label">Medium - noticeable issue, but class or work can continue</span>
+                        <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="dd-menu" id="urgencyMenu"></div>
+                </div>
+            </div>
+
+            <div class="field-group is-hidden" id="urgencyReasonGroup">
+                <label for="urgencyReason">High urgency reason</label>
+                <input type="text" name="UrgencyReason" id="urgencyReason" class="text-input" minlength="10" maxlength="200" placeholder="Explain why this is high urgency (10-200 characters)" />
+                <p class="field-hint">Required for High urgency. Do not use angle brackets or control characters.</p>
+            </div>
+
+            <div>
+                <div class="section-label">2. Campus Location</div>
+
+                <div class="field-group">
+                    <label for="buildingTrigger">Building</label>
+                    <div class="select-field" id="buildingDD">
+                        <input type="hidden" name="BuildingId" id="buildingVal" value="" />
+                        <button type="button" class="dd-trigger" id="buildingTrigger">
+                            <span class="dd-label">Select building</span>
+                            <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+                        <div class="dd-menu" id="buildingMenu"></div>
+                    </div>
+                </div>
+
+                <div class="two-col-fields">
+                    <div class="field-group">
+                        <label for="floorTrigger">Floor</label>
+                        <div class="select-field" id="floorDD">
+                            <input type="hidden" name="FloorId" id="floorVal" value="" />
+                            <button type="button" class="dd-trigger" id="floorTrigger">
+                                <span class="dd-label">Select floor</span>
+                                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                            <div class="dd-menu" id="floorMenu"></div>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="roomTrigger">Room</label>
+                        <div class="select-field" id="roomDD">
+                            <input type="hidden" name="RoomId" id="roomVal" value="" />
+                            <button type="button" class="dd-trigger" id="roomTrigger">
+                                <span class="dd-label">Select room</span>
+                                <svg class="dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                            <div class="dd-menu" id="roomMenu"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-stack">
+            <div>
+                <div class="section-label">3. Equipment / Facility Item</div>
+                <input type="hidden" name="EquipmentId" id="equipmentVal" value="" />
+                <input type="hidden" name="IsOtherEquipment" id="isOtherEquipmentVal" value="false" />
+                <p class="field-hint" id="equipmentHint">Select a building, floor, and room to see equipment.</p>
+                <div class="chip-group" id="equipmentChips"></div>
+                <div class="field-group other-equipment-group is-hidden" id="otherEquipmentGroup">
+                    <label for="otherEquipmentName">Other equipment name</label>
+                    <input type="text" name="OtherEquipmentName" id="otherEquipmentName" class="text-input" minlength="3" maxlength="60" placeholder="Enter the equipment name (3-60 characters)" />
+                    <p class="field-hint">Use 3 to 60 letters, numbers, spaces, or common punctuation. No angle brackets.</p>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label for="descriptionBox">Description</label>
+                <textarea name="Description" id="descriptionBox" required minlength="10" maxlength="2000" placeholder="Describe the issue, unit/seat number, or observed behavior..."></textarea>
+                <p class="field-hint">10 to 2000 characters.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-footer">
+        <a asp-controller="Home" asp-action="Index" class="btn-cancel">Cancel</a>
+        <button type="submit" class="btn-submit" id="submitReportBtn">Submit Report</button>
+    </div>
+</form>

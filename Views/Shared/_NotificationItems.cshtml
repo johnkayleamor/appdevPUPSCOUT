@@ -1,0 +1,46 @@
+@model IEnumerable<appdevPUPSCOUT.Models.Notification>
+@{
+    var notifications = Model?.ToList() ?? new List<appdevPUPSCOUT.Models.Notification>();
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+@if (notifications.Count == 0)
+{
+    <div class="notif-empty">No notifications yet.</div>
+}
+else
+{
+    foreach (var notification in notifications)
+    {
+        <div class="notif-item @(notification.IsRead ? "" : "unread")">
+            <div class="notif-left">
+                <span class="notif-dot"></span>
+                <div>
+                    <div class="notif-title">@notification.Message</div>
+                    <div class="notif-sub">
+                        @if (!string.IsNullOrWhiteSpace(notification.Ticket?.TrackingNumber))
+                        {
+                            <span class="code-tag">@notification.Ticket.TrackingNumber</span>
+                            <span>&middot;</span>
+                        }
+                        <span>@notification.CreatedAt.ToString("MMM d, yyyy h:mm tt")</span>
+                    </div>
+                </div>
+            </div>
+            <div class="notif-right">
+                @if (!notification.IsRead)
+                {
+                    <form asp-controller="Notifications" asp-action="MarkRead" method="post">
+                        <input type="hidden" name="id" value="@notification.Id" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn-outline">Mark read</button>
+                    </form>
+                }
+                @if (!string.IsNullOrWhiteSpace(notification.Link) && Url.IsLocalUrl(notification.Link))
+                {
+                    <a href="@notification.Link" class="btn-outline">Open</a>
+                }
+            </div>
+        </div>
+    }
+}

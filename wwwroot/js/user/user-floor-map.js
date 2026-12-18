@@ -195,6 +195,14 @@ function setupFloorControls() {
 
 document.addEventListener("DOMContentLoaded", () => {
   setupFloorControls();
-  const floor = FloorData.getFloors()[0];
-  switchToFloor(floor);
+
+  const floors = FloorData.getFloors();
+  if (!floors.length) {
+    const container = document.getElementById("map-container");
+    if (container) container.innerHTML = `<p class="map-status-msg">No floor map is available yet.</p>`;
+    return;
+  }
+
+  const initial = floors.find(f => f.id === FloorData.getSelectedFloorId()) || floors[0];
+  switchToFloor(initial);
 });

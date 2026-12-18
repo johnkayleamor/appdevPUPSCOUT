@@ -31,7 +31,6 @@
       <a asp-area="" asp-controller="MaintenanceFloor" asp-action="MaintenanceFloor" class="@NavClass("MaintenanceFloor")">Floor Map</a>
       <a asp-area="" asp-controller="MaintenanceAvailability" asp-action="MaintenanceAvailability" class="@NavClass("MaintenanceAvailability")">My Availability</a>
       <a asp-area="" asp-controller="MaintenanceNotif" asp-action="MaintenanceNotif" class="@NavClass("MaintenanceNotif")">Notifications</a>
-      <a asp-area="" asp-controller="Account" asp-action="Login" class="nav-item">Logout</a>
     </nav>
   </div>
 
@@ -39,7 +38,7 @@
     <div class="user-avatar">MT</div>
     <div class="user-info">
       <strong>Maintenance Personnel</strong>
-      <span>maintenancepersonnel@pup.edu.ph</span>
+      <span>@(User.Identity?.Name ?? "")</span>
     </div>
   </div>
 </aside>
